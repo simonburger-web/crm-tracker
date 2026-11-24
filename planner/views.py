@@ -11,10 +11,11 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from .forms import PlanForm, ReviewForm, RoutineForm, TaskForm
-from .models import Category, DayPlan, Priority, Routine, Task
+from .models import Category, DayPlan, LaterItem, Priority, Routine, Task
 from .parsing import parse_line
 from .scheduling import auto_schedule, capacity, reorder, timeline, timeline_order, to_min
 
@@ -158,6 +159,8 @@ def day_view(request, day):
         "carry_count": carry_count,
         "plan_form": PlanForm(instance=plan),
         "review_form": ReviewForm(instance=plan),
+        "later_items": LaterItem.objects.filter(done=False)[:5],
+        "later_count": LaterItem.objects.filter(done=False).count(),
         "has_routines": bool(active_routines),
         "routines_scheduled": any(t.routine_id for t in tasks)
         or any(r.runs_on(day) for r in active_routines),
@@ -349,6 +352,12 @@ def task_action(request, pk, action):
         task.save()
         messages.info(request, f"Moved “{task.title}” to {target.date:%a %d %b}.")
         anchor = "prioritise"
+    elif action == "later":
+        with transaction.atomic():
+            LaterItem.objects.create(title=task.title)
+            task.delete()
+        messages.info(request, f"Parked “{task.title}” on your Later list.")
+        anchor = "later"
     elif action == "unschedule":
         task.start_time = None
         task.save(update_fields=["start_time"])
@@ -357,6 +366,67 @@ def task_action(request, pk, action):
         task.delete()
         anchor = "prioritise"
     return _back(plan, anchor)
+
+
+# ---------------------------------------------------------------- later list
+
+def _later_back(request, anchor=""):
+    nxt = request.POST.get("next", "")
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}):
+        return redirect(nxt)
+    url = reverse("planner:later")
+    return redirect(f"{url}#{anchor}" if anchor else url)
+
+
+@planner_view
+def later(request):
+    if request.method == "POST":
+        lines = [l.strip().lstrip("-*• ").strip() for l in request.POST.get("lines", "").splitlines()]
+        lines = [l[:200] for l in lines if l]
+        LaterItem.objects.bulk_create([LaterItem(title=l) for l in lines])
+        if lines:
+            messages.success(request, f"Added {len(lines)} to Later.")
+        return _later_back(request)
+    today_ = timezone.localdate()
+    return render(request, "planner/later.html", {
+        "open_items": LaterItem.objects.filter(done=False),
+        "done_items": LaterItem.objects.filter(done=True)[:15],
+        "real_today": today_,
+        "real_tomorrow": today_ + timedelta(days=1),
+    })
+
+
+@planner_view
+@require_POST
+def later_action(request, pk, action):
+    item = get_object_or_404(LaterItem, pk=pk)
+    if action == "toggle":
+        item.done = not item.done
+        item.done_at = timezone.now() if item.done else None
+        item.save(update_fields=["done", "done_at"])
+    elif action == "edit":
+        title = request.POST.get("title", "").strip()
+        if title:
+            item.title = title[:200]
+            item.note = request.POST.get("note", "").strip()
+            item.save(update_fields=["title", "note"])
+    elif action == "delete":
+        item.delete()
+    elif action == "plan":
+        # Move it onto a day as a task; the title takes the brain-dump shortcuts (!, 45m, @2pm…).
+        try:
+            day = date_cls.fromisoformat(request.POST.get("day", ""))
+        except ValueError:
+            day = timezone.localdate()
+        plan = get_plan(day)
+        data = parse_line(item.title) or {"title": item.title}
+        if data.get("is_frog"):
+            plan.tasks.update(is_frog=False)
+        with transaction.atomic():
+            Task.objects.create(plan=plan, order=_next_order(plan), **data)
+            item.delete()
+        messages.success(request, f"“{data['title']}” added to {plan.date:%a %d %b}.")
+    return _later_back(request, "list")
 
 
 # ---------------------------------------------------------------- routines

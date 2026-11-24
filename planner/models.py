@@ -107,3 +107,19 @@ class Task(models.Model):
         if self.start_time is None:
             return None
         return self.start_time.hour * 60 + self.start_time.minute + (self.duration_minutes or 0)
+
+
+class LaterItem(models.Model):
+    """Something to get to in the next while, with no day attached yet."""
+
+    title = models.CharField(max_length=200)
+    note = models.TextField(blank=True)
+    done = models.BooleanField(default=False)
+    done_at = models.DateTimeField(null=True, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["done", "-done_at", "created"]
+
+    def __str__(self):
+        return self.title

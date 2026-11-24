@@ -122,6 +122,21 @@
         {% endif %}
       {% endfor %}
     </section>
+
+    {% if later_count %}
+    <section class="card later-card" id="later">
+      <header class="card-head">
+        <span class="step">⧗</span>
+        <div><h2>On your radar <span class="count">{{ later_count }}</span></h2><p class="sub">From your Later list. Anything that should happen {% if is_today %}today{% else %}this day{% endif %}?</p></div>
+      </header>
+      <ul class="tasks">
+        {% with next=request.path|add:"#later" plan_day=plan.date %}
+          {% for it in later_items %}{% include "planner/_later_item.html" %}{% endfor %}
+        {% endwith %}
+      </ul>
+      <a class="later-all" href="{% url 'planner:later' %}">{% if later_count > later_items|length %}See all {{ later_count }} →{% else %}Open Later list →{% endif %}</a>
+    </section>
+    {% endif %}
   </div>
 
   <div class="col">

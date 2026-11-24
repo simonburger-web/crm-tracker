@@ -18,7 +18,8 @@
     <div class="topbar-inner">
       <a class="brand" href="{% url 'planner:today' %}">Planner</a>
       <nav class="nav">
-        <a href="{% url 'planner:today' %}" class="{% if request.resolver_match.url_name != 'routines' %}active{% endif %}">Day</a>
+        <a href="{% url 'planner:today' %}" class="{% if request.resolver_match.url_name != 'routines' and request.resolver_match.url_name != 'later' %}active{% endif %}">Day</a>
+        <a href="{% url 'planner:later' %}" class="{% if request.resolver_match.url_name == 'later' %}active{% endif %}">Later</a>
         <a href="{% url 'planner:routines' %}" class="{% if request.resolver_match.url_name == 'routines' %}active{% endif %}">Routines</a>
         <a href="{% url 'dashboard' %}">CRM →</a>
       </nav>

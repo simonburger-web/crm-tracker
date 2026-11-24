@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Category, DayPlan, Priority, Routine, Task
+from .models import Category, DayPlan, LaterItem, Priority, Routine, Task
 from .parsing import parse_line
 from .scheduling import auto_schedule, capacity
 
@@ -310,3 +310,52 @@ class ReorderTests(TestCase):
         a = self.add("a", time(8, 0), 30)
         self.add("b", time(8, 30), 30)
         self.assertEqual(self.post(a, a).status_code, 409)
+
+
+class LaterTests(TestCase):
+    def setUp(self):
+        self.url = reverse("planner:later")
+        self.day = date(2026, 1, 5)
+
+    def test_add_lines_and_list(self):
+        self.client.post(self.url, {"lines": "Renew licence\n\n- Book dentist\n"})
+        self.assertEqual(list(LaterItem.objects.values_list("title", flat=True)), ["Renew licence", "Book dentist"])
+        r = self.client.get(self.url)
+        self.assertContains(r, "Renew licence")
+        self.assertContains(r, "Book dentist")
+
+    def test_toggle_edit_delete(self):
+        it = LaterItem.objects.create(title="Tax docs")
+        self.client.post(reverse("planner:later_action", args=[it.pk, "toggle"]))
+        it.refresh_from_db()
+        self.assertTrue(it.done)
+        self.assertIsNotNone(it.done_at)
+        self.client.post(reverse("planner:later_action", args=[it.pk, "edit"]), {"title": "Tax docs 2026", "note": "Ask accountant"})
+        it.refresh_from_db()
+        self.assertEqual((it.title, it.note), ("Tax docs 2026", "Ask accountant"))
+        self.client.post(reverse("planner:later_action", args=[it.pk, "delete"]))
+        self.assertFalse(LaterItem.objects.exists())
+
+    def test_plan_onto_day_uses_shortcuts(self):
+        it = LaterItem.objects.create(title="!Book dentist 15m")
+        r = self.client.post(reverse("planner:later_action", args=[it.pk, "plan"]),
+                             {"day": self.day.isoformat(), "next": reverse("planner:day", args=[self.day])})
+        self.assertRedirects(r, reverse("planner:day", args=[self.day]), fetch_redirect_response=False)
+        task = Task.objects.get(plan__date=self.day, title="Book dentist")
+        self.assertEqual((task.priority, task.duration_minutes), (Priority.MUST, 15))
+        self.assertFalse(LaterItem.objects.exists())
+
+    def test_unsafe_next_ignored(self):
+        it = LaterItem.objects.create(title="x")
+        r = self.client.post(reverse("planner:later_action", args=[it.pk, "toggle"]), {"next": "https://evil.example/"})
+        self.assertTrue(r["Location"].startswith(self.url))
+
+    def test_park_task_and_show_on_day(self):
+        plan = DayPlan.objects.create(date=self.day)
+        t = Task.objects.create(plan=plan, title="Clean garage")
+        self.client.post(reverse("planner:task_action", args=[t.pk, "later"]))
+        self.assertFalse(Task.objects.filter(pk=t.pk).exists())
+        self.assertTrue(LaterItem.objects.filter(title="Clean garage").exists())
+        r = self.client.get(reverse("planner:day", args=[self.day]))
+        self.assertContains(r, "On your radar")
+        self.assertContains(r, "Clean garage")

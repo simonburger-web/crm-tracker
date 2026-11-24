@@ -1,0 +1,48 @@
+{% load planner_extras %}
+{# One Later item. Pass `next` to return to another page (e.g. the day view) after an action. #}
+<li class="task later-item{% if it.done %} done{% endif %}" id="later-{{ it.pk }}">
+  <form method="post" action="{% url 'planner:later_action' it.pk 'toggle' %}" class="check" data-keep-scroll>{% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <button class="checkbox" aria-label="{% if it.done %}Mark not done{% else %}Mark done{% endif %}" aria-pressed="{{ it.done|yesno:'true,false' }}">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>
+    </button>
+  </form>
+  <details class="task-body">
+    <summary>
+      <span class="title">{{ it.title }}</span>
+      <span class="meta">
+        {% if it.note %}<span class="pill">Note</span>{% endif %}
+        {% with a=it.created|age %}<span class="pill{% if 'wks' in a and not it.done %} warn{% endif %}" title="Added {{ it.created|date:'D j M' }}">{% if a == 'today' %}Added today{% else %}{{ a }} ago{% endif %}</span>{% endwith %}
+      </span>
+    </summary>
+    <div class="task-panel">
+      {% if not it.done %}
+      <div class="task-actions">
+        <form method="post" action="{% url 'planner:later_action' it.pk 'plan' %}" data-keep-scroll>{% csrf_token %}
+          {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+          <input type="hidden" name="day" value="{{ plan_day|default:real_today|date:'Y-m-d' }}">
+          <button class="btn primary sm">{% if plan_day %}Add to this day{% else %}Do today{% endif %}</button>
+        </form>
+        {% if not plan_day %}
+        <form method="post" action="{% url 'planner:later_action' it.pk 'plan' %}" data-keep-scroll>{% csrf_token %}
+          <input type="hidden" name="day" value="{{ real_tomorrow|date:'Y-m-d' }}">
+          <button class="btn ghost sm">Tomorrow</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endif %}
+      <form method="post" action="{% url 'planner:later_action' it.pk 'edit' %}" class="edit-grid" data-keep-scroll>{% csrf_token %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        <label class="span-all">Item<input name="title" value="{{ it.title }}" maxlength="200" required></label>
+        <label class="span-all">Note<textarea name="note" rows="2" placeholder="Details, links, who to ask…">{{ it.note }}</textarea></label>
+        <button class="btn span-all">Save</button>
+      </form>
+      <div class="task-actions">
+        <form method="post" action="{% url 'planner:later_action' it.pk 'delete' %}" data-keep-scroll onsubmit="return confirm('Delete this item?')">{% csrf_token %}
+          {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+          <button class="btn ghost sm danger">Delete</button>
+        </form>
+      </div>
+    </div>
+  </details>
+</li>

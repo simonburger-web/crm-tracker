@@ -1,0 +1,46 @@
+{% extends "planner/base.html" %}
+{% block title %}Later · Planner{% endblock %}
+
+{% block content %}
+<section class="dayhead">
+  <div class="daytitle">
+    <span class="eyebrow">Daily planner</span>
+    <h1>Later</h1>
+  </div>
+  <p class="sub">Things to get done in the next couple of weeks that don't belong to a day yet. Park them here so they're out of your head but not forgotten. When one's ready, put it on today or tomorrow.</p>
+</section>
+
+<div class="grid">
+  <div class="col">
+    <section class="card" id="add">
+      <header class="card-head"><span class="step">+</span><div><h2>Add to Later</h2><p class="sub">One thing per line.</p></div></header>
+      <form method="post" data-keep-scroll>{% csrf_token %}
+        <textarea name="lines" rows="4" placeholder="Renew car licence&#10;Book dentist&#10;Sort out tax docs" autocapitalize="sentences"></textarea>
+        <div class="dump-foot">
+          <span class="muted later-tip">Shortcuts like <code>!</code>, <code>45m</code> and <code>@2pm</code> are kept and apply when you put it on a day.</span>
+          <button class="btn primary">Add</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card" id="list">
+      <header class="card-head"><span class="step">⧗</span><div><h2>On your radar <span class="count">{{ open_items|length }}</span></h2></div></header>
+      {% if not open_items %}<p class="empty">Nothing parked. Add anything you need to remember for the coming weeks.</p>{% endif %}
+      <ul class="tasks">
+        {% for it in open_items %}{% include "planner/_later_item.html" %}{% endfor %}
+      </ul>
+
+      {% if done_items %}
+        <details class="later-done">
+          <summary>Done recently ({{ done_items|length }})</summary>
+          <ul class="tasks">
+            {% for it in done_items %}{% include "planner/_later_item.html" %}{% endfor %}
+          </ul>
+        </details>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -391,3 +391,10 @@ label small { font-weight: 400; }
   position: fixed; z-index: 100; margin: 0; padding: 0; pointer-events: none; border-radius: 12px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, .35); transform: scale(1.02); opacity: .95;
 }
+
+/* ---------- later list ---------- */
+.later-tip { font-size: 13px; }
+.later-done { margin-top: 14px; }
+.later-done > summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 6px 0; }
+.later-card .task-panel > .task-actions:first-child { margin: 0 0 10px; }
+.later-all { display: inline-block; margin-top: 10px; font-size: 14px; }
