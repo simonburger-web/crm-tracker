@@ -189,3 +189,12 @@ DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'no
 CRM_EMAIL_ASYNC = os.environ.get('CRM_EMAIL_ASYNC', 'True') == 'True'
 CRM_EMAIL_DELAY_SECONDS = (4, 8)
 CRM_EMAIL_MAX_RECIPIENTS = 40
+
+# Print server errors (with traceback) to stdout so they show up in Railway's logs.
+# Without this, DEBUG=False sends them only to ADMINS by email, which isn't set up.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {'console': {'class': 'logging.StreamHandler'}},
+    'loggers': {'django.request': {'handlers': ['console'], 'level': 'ERROR', 'propagate': False}},
+}
