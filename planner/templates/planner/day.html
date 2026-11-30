@@ -15,6 +15,7 @@
   <div class="daynav">
     <a class="chip{% if is_today %} on{% endif %}" href="{% url 'planner:day' real_today %}">Today</a>
     <a class="chip{% if is_tomorrow %} on{% endif %}" href="{% url 'planner:day' real_tomorrow %}">Tomorrow</a>
+    <a class="chip" href="{% if is_today %}{% url 'planner:calendar_today' %}{% else %}{% url 'planner:calendar' plan.date %}{% endif %}">Calendar view</a>
     <form method="get" action="{% url 'planner:go' %}" class="datejump">
       <input type="date" name="d" value="{{ plan.date|date:'Y-m-d' }}" aria-label="Jump to date" onchange="this.form.submit()">
     </form>

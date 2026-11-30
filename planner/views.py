@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 from .forms import PlanForm, ReviewForm, RoutineForm, TaskForm
 from .models import Category, DayPlan, LaterItem, Priority, Routine, Task
 from .parsing import parse_line
-from .scheduling import auto_schedule, capacity, reorder, timeline, timeline_order, to_min
+from .scheduling import auto_schedule, calendar_layout, capacity, reorder, timeline, timeline_order, to_min
 
 
 # Same clock as the gym: "today", "tomorrow" and the now-marker use local time, not the server's UTC.
@@ -71,7 +71,18 @@ def get_plan(day):
     return plan
 
 
-def _back(plan, anchor=""):
+def _safe_next(request):
+    nxt = request.POST.get("next", "")
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}):
+        return nxt
+    return None
+
+
+def _back(request, plan, anchor=""):
+    # Actions taken from the calendar page send `next` so you land back on it.
+    nxt = _safe_next(request)
+    if nxt:
+        return redirect(nxt)
     url = reverse("planner:day", args=[plan.date])
     return redirect(f"{url}#{anchor}" if anchor else url)
 
@@ -93,7 +104,7 @@ def manifest(request):
     data = {
         "name": "Planner", "short_name": "Planner",
         "start_url": reverse("planner:today"), "scope": reverse("planner:today"),
-        "display": "standalone", "background_color": "#f6f5f1", "theme_color": "#f6f5f1",
+        "display": "standalone", "background_color": "#f3f5f8", "theme_color": "#f3f5f8",
     }
     return JsonResponse(data, content_type="application/manifest+json")
 
@@ -169,6 +180,41 @@ def day_view(request, day):
     })
 
 
+@planner_view
+def calendar(request, day=None):
+    """One screen for the working day: the whole day on a grid, plus everything without a slot.
+
+    /planner/calendar/ always shows today (so a tab left open rolls over to the new day
+    when it refreshes); /planner/<date>/calendar/ shows a specific day.
+    """
+    real_today = timezone.localdate()
+    live = day is None
+    day = day or real_today
+    plan = get_plan(day)
+    tasks = list(plan.tasks.all())
+    musts = [t for t in tasks if t.priority == Priority.MUST]
+    return render(request, "planner/calendar.html", {
+        "plan": plan,
+        "cal": calendar_layout(plan, tasks),
+        "live": live,
+        "is_today": day == real_today,
+        "is_tomorrow": day == real_today + timedelta(days=1),
+        "is_past": day < real_today,
+        "real_today": real_today,
+        "prev_day": day - timedelta(days=1),
+        "next_day": day + timedelta(days=1),
+        "frog": next((t for t in tasks if t.is_frog), None),
+        "anytime": [t for t in tasks if t.is_anytime],
+        "unplaced": [t for t in tasks if t.start_time is None and t.duration_minutes is not None],
+        "must_done": sum(t.done for t in musts),
+        "must_total": len(musts),
+        "done": sum(t.done for t in tasks),
+        "total": len(tasks),
+        "later_items": LaterItem.objects.filter(done=False),
+        "here": request.get_full_path(),
+    })
+
+
 # ---------------------------------------------------------------- plan actions
 
 @planner_view
@@ -183,7 +229,7 @@ def update_plan(request, day):
         messages.success(request, "Saved.")
     else:
         messages.error(request, " ".join(e for errs in form.errors.values() for e in errs))
-    return _back(plan, request.POST.get("anchor", ""))
+    return _back(request, plan, request.POST.get("anchor", ""))
 
 
 @planner_view
@@ -194,7 +240,7 @@ def review(request, day):
     if form.is_valid():
         form.save()
         messages.success(request, "Day closed out. Now plan tomorrow while it's fresh.")
-    return _back(plan, "review")
+    return _back(request, plan, "review")
 
 
 @planner_view
@@ -210,7 +256,7 @@ def add_tasks(request, day):
             Task.objects.create(plan=plan, order=order + i, **data)
     if parsed:
         messages.success(request, f"Added {len(parsed)} task{'s' if len(parsed) != 1 else ''}.")
-    return _back(plan, "dump")
+    return _back(request, plan, "dump")
 
 
 @planner_view
@@ -222,7 +268,7 @@ def schedule(request, day):
         n = (plan.tasks.filter(done=False, routine=None).exclude(start_time=None)
              .exclude(duration_minutes=None).update(start_time=None))
         messages.info(request, f"Cleared times on {n} task{'s' if n != 1 else ''}. Routines and checkpoints kept.")
-        return _back(plan, "timeblock")
+        return _back(request, plan, "timeblock")
 
     earliest = _now_minutes() if plan.date == timezone.localdate() else None
     placed, overflow = auto_schedule(tasks, plan.day_start, plan.day_end, earliest)
@@ -237,7 +283,7 @@ def schedule(request, day):
         )
     if not placed and not overflow:
         messages.info(request, "Nothing left to schedule.")
-    return _back(plan, "timeblock")
+    return _back(request, plan, "timeblock")
 
 
 @planner_view
@@ -255,7 +301,7 @@ def carry_over(request, day):
         t.save()
         moved += 1
     messages.success(request, f"Brought over {moved} unfinished task{'s' if moved != 1 else ''}.")
-    return _back(plan, "prioritise")
+    return _back(request, plan, "prioritise")
 
 
 @planner_view
@@ -264,10 +310,10 @@ def apply_routines(request, day):
     plan = get_plan(day)
     if plan.routines_off:
         messages.info(request, "Routines are switched off for this day. Switch them back on to add them.")
-        return _back(plan, "timeblock")
+        return _back(request, plan, "timeblock")
     n = _apply_routines(plan)
     messages.info(request, f"Added {n} routine block{'s' if n != 1 else ''}." if n else "Routines already on the plan.")
-    return _back(plan, "timeblock")
+    return _back(request, plan, "timeblock")
 
 
 @planner_view
@@ -277,7 +323,7 @@ def toggle_routines(request, day):
     # The form says which state it wants, so a double-tap can't flip it straight back.
     want_off = request.POST.get("state", "off" if not plan.routines_off else "on") == "off"
     if want_off == plan.routines_off:
-        return _back(plan, "timeblock")
+        return _back(request, plan, "timeblock")
     with transaction.atomic():
         plan.routines_off = want_off
         plan.save(update_fields=["routines_off"])
@@ -294,7 +340,7 @@ def toggle_routines(request, day):
         )
     else:
         messages.success(request, f"Routines back on – added {n} block{'s' if n != 1 else ''}.")
-    return _back(plan, "timeblock")
+    return _back(request, plan, "timeblock")
 
 
 @planner_view
@@ -365,14 +411,14 @@ def task_action(request, pk, action):
     elif action == "delete":
         task.delete()
         anchor = "prioritise"
-    return _back(plan, anchor)
+    return _back(request, plan, anchor)
 
 
 # ---------------------------------------------------------------- later list
 
 def _later_back(request, anchor=""):
-    nxt = request.POST.get("next", "")
-    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}):
+    nxt = _safe_next(request)
+    if nxt:
         return redirect(nxt)
     url = reverse("planner:later")
     return redirect(f"{url}#{anchor}" if anchor else url)

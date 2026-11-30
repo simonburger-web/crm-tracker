@@ -1,0 +1,182 @@
+{% extends "planner/base.html" %}
+{% load planner_extras %}
+{% block title %}{% if live %}Today{% else %}{{ plan.date|date:"D j M" }}{% endif %} · Calendar{% endblock %}
+{% block bodyclass %}cal-page{% endblock %}
+
+{% block content %}
+<div class="cal-head">
+  <div class="cal-title">
+    <a class="iconbtn sm" href="{% url 'planner:calendar' prev_day %}" aria-label="Previous day">‹</a>
+    <div>
+      <span class="eyebrow">{% if is_today %}Today{% elif is_tomorrow %}Tomorrow{% elif is_past %}Past day{% else %}Upcoming{% endif %}</span>
+      <h1>{{ plan.date|date:"l, j F" }}</h1>
+    </div>
+    <a class="iconbtn sm" href="{% url 'planner:calendar' next_day %}" aria-label="Next day">›</a>
+    {% if not is_today %}<a class="chip" href="{% url 'planner:calendar_today' %}">Today</a>{% endif %}
+  </div>
+  <div class="cal-summary">
+    {% if plan.intention %}<span class="cal-win"><span class="muted">Win if</span> {{ plan.intention }}</span>{% endif %}
+    {% if frog %}<span class="cal-win">🐸 {{ frog.title }}</span>{% endif %}
+    <span class="pill">Must-dos {{ must_done }}/{{ must_total }}</span>
+    <span class="pill">Done {{ done }}/{{ total }}</span>
+    <a class="btn sm" href="{% url 'planner:day' plan.date %}">Edit day →</a>
+  </div>
+</div>
+
+<div class="cal">
+  {# ---------- the working day on one grid ---------- #}
+  <section class="cal-day" aria-label="Schedule {{ plan.day_start|time:'g:i A' }} to {{ plan.day_end|time:'g:i A' }}">
+    <div class="cal-grid" data-start="{{ cal.start }}" data-end="{{ cal.end }}"{% if is_today %} data-live{% endif %}>
+      {% for l in cal.lines %}
+        <div class="cal-line{% if l.hour %} hour{% endif %}" style="top: {{ l.top|stringformat:'s' }}%">
+          {% if l.hour %}<span>{{ l.time|time:"g A" }}</span>{% endif %}
+        </div>
+      {% endfor %}
+      <div class="cal-events">
+        {% for b in cal.blocks %}
+          <div class="ev cat-{{ b.task.category }}{% if b.task.done %} done{% endif %}{% if b.minutes < 45 %} short{% endif %}{% if b.minutes < 20 %} tiny{% endif %}"
+               data-s="{{ b.s }}" data-e="{{ b.e }}"
+               style="top: {{ b.top|stringformat:'s' }}%; height: {{ b.height|stringformat:'s' }}%; left: {{ b.left|stringformat:'s' }}%; width: {{ b.width|stringformat:'s' }}%">
+            <form method="post" action="{% url 'planner:task_action' b.task.pk 'toggle' %}" data-keep-scroll>{% csrf_token %}
+              <input type="hidden" name="next" value="{{ here }}">
+              <button class="checkbox xs" aria-label="Toggle done: {{ b.task.title }}" aria-pressed="{{ b.task.done|yesno:'true,false' }}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></button>
+            </form>
+            <a class="ev-body" href="{% url 'planner:day' plan.date %}#task-{{ b.task.pk }}" title="{{ b.task.title }} · {{ b.task.start_time|time:'g:i A' }}–{{ b.end|time:'g:i A' }}">
+              <span class="ev-t">{% if b.task.is_frog %}🐸 {% endif %}{% if b.task.priority == 1 %}<b class="must">!</b> {% endif %}{{ b.task.title }}</span>
+              <span class="ev-m">{{ b.task.start_time|time:"g:i" }}–{{ b.end|time:"g:i A" }}</span>
+            </a>
+          </div>
+        {% endfor %}
+        {% for m in cal.markers %}
+          <div class="cal-marker{% if m.task.done %} done{% endif %}" data-s="{{ m.s }}" style="top: {{ m.top|stringformat:'s' }}%">
+            <span>{{ m.task.start_time|time:"g:i" }} · {{ m.task.title }}</span>
+          </div>
+        {% endfor %}
+        <div class="cal-now" hidden><span></span></div>
+      </div>
+      {% if not cal.blocks and not cal.markers %}
+        <p class="cal-empty">Nothing on the clock. <a href="{% url 'planner:day' plan.date %}#timeblock">Time-block your day →</a></p>
+      {% endif %}
+    </div>
+  </section>
+
+  {# ---------- today without a slot ---------- #}
+  <section class="cal-panel cal-today" aria-label="Also today">
+    <h2>Also today</h2>
+
+    <form method="post" action="{% url 'planner:add_tasks' plan.date %}" class="cal-add" data-keep-scroll>{% csrf_token %}
+      <input type="hidden" name="next" value="{{ here }}">
+      <input name="lines" placeholder="Add a task… (e.g. Call Sarah @2pm 15m)" autocomplete="off" aria-label="Add a task">
+      <button class="btn sm primary">Add</button>
+    </form>
+
+    {% if anytime %}
+      <h3>Anytime <span class="count">{{ anytime|length }}</span></h3>
+      <ul class="cal-list">
+        {% for t in anytime %}{% include "planner/_cal_task.html" %}{% endfor %}
+      </ul>
+    {% endif %}
+
+    {% if unplaced %}
+      <h3>Not on the clock <span class="count">{{ unplaced|length }}</span></h3>
+      <ul class="cal-list">
+        {% for t in unplaced %}{% include "planner/_cal_task.html" with meta=t.duration_minutes|hm %}{% endfor %}
+      </ul>
+    {% endif %}
+
+    {% if cal.outside %}
+      <h3>Outside {{ plan.day_start|time:"g A" }}–{{ plan.day_end|time:"g A" }} <span class="count">{{ cal.outside|length }}</span></h3>
+      <ul class="cal-list">
+        {% for o in cal.outside %}{% include "planner/_cal_task.html" with t=o.task meta=o.task.start_time|time:"g:i A" %}{% endfor %}
+      </ul>
+    {% endif %}
+
+    {% if not anytime and not unplaced and not cal.outside %}
+      <p class="muted cal-none">Everything for today has a time slot.</p>
+    {% endif %}
+  </section>
+
+  {# ---------- the Later list, always on screen ---------- #}
+  <section class="cal-panel cal-later" aria-label="Later list">
+    <h2>Later <span class="count">{{ later_items|length }}</span> <a href="{% url 'planner:later' %}" class="cal-more">Manage →</a></h2>
+    <form method="post" action="{% url 'planner:later' %}" class="cal-add" data-keep-scroll>{% csrf_token %}
+      <input type="hidden" name="next" value="{{ here }}">
+      <input name="lines" placeholder="Park something for later…" autocomplete="off" aria-label="Add to Later">
+      <button class="btn sm">Park</button>
+    </form>
+    {% if later_items %}
+      <ul class="cal-list">
+        {% for it in later_items %}
+          <li>
+            <form method="post" action="{% url 'planner:later_action' it.pk 'toggle' %}" data-keep-scroll>{% csrf_token %}
+              <input type="hidden" name="next" value="{{ here }}">
+              <button class="checkbox sm" aria-label="Mark done: {{ it.title }}" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></button>
+            </form>
+            <span class="t" title="{% if it.note %}{{ it.note }}{% endif %}">{{ it.title }}{% if it.note %}<small class="note">{{ it.note|truncatechars:90 }}</small>{% endif %}</span>
+            <form method="post" action="{% url 'planner:later_action' it.pk 'plan' %}" data-keep-scroll>{% csrf_token %}
+              <input type="hidden" name="next" value="{{ here }}">
+              <input type="hidden" name="day" value="{{ plan.date|date:'Y-m-d' }}">
+              <button class="btn xs ghost" title="Add to {% if is_today %}today{% else %}this day{% endif %}">+ {% if is_today %}Today{% else %}Day{% endif %}</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted cal-none">Nothing parked.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // This page is meant to stay open all day: move the "now" line every minute, dim what's
+  // finished, and quietly reload every few minutes so changes made elsewhere show up.
+  (function () {
+    var grid = document.querySelector(".cal-grid");
+    var start = +grid.dataset.start, end = +grid.dataset.end;
+    var nowLine = document.querySelector(".cal-now");
+    function nowMinutes() {
+      var p = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Johannesburg", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+        .formatToParts(new Date());
+      var h = +p.find(function (x) { return x.type === "hour"; }).value;
+      var m = +p.find(function (x) { return x.type === "minute"; }).value;
+      return h * 60 + m;
+    }
+    function tick() {
+      if (!("live" in grid.dataset)) return;
+      var now = nowMinutes();
+      if (now >= start && now <= end) {
+        nowLine.hidden = false;
+        nowLine.style.top = (100 * (now - start) / (end - start)) + "%";
+        nowLine.querySelector("span").textContent =
+          ((Math.floor(now / 60) + 11) % 12 + 1) + ":" + String(now % 60).padStart(2, "0");
+      } else {
+        nowLine.hidden = true;
+      }
+      document.querySelectorAll(".ev").forEach(function (ev) {
+        var s = +ev.dataset.s, e = +ev.dataset.e;
+        ev.classList.toggle("now", s <= now && now < e);
+        ev.classList.toggle("past", e <= now);
+      });
+      document.querySelectorAll(".cal-marker").forEach(function (mk) {
+        mk.classList.toggle("past", +mk.dataset.s <= now);
+      });
+    }
+    tick();
+    setInterval(tick, 30 * 1000);
+
+    var loaded = Date.now(), REFRESH_MS = 5 * 60 * 1000;
+    function busy() {
+      var a = document.activeElement;
+      if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && a.value) return true;
+      return Array.prototype.some.call(document.querySelectorAll(".cal-add input[name=lines]"), function (i) { return i.value; });
+    }
+    function maybeReload() {
+      if (document.visibilityState === "visible" && Date.now() - loaded >= REFRESH_MS && !busy()) location.reload();
+    }
+    setInterval(maybeReload, 30 * 1000);
+    document.addEventListener("visibilitychange", maybeReload);
+  })();
+</script>
+{% endblock %}

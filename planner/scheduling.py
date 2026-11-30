@@ -172,3 +172,67 @@ def timeline(plan, tasks, now_minutes=None):
     if items and end - cursor >= 15:
         rows.append({"gap": True, "minutes": end - cursor, "start": to_time(cursor)})
     return rows
+
+
+def calendar_layout(plan, tasks):
+    """Lay the day out on a fixed grid from day_start to day_end, for the one-screen calendar.
+
+    Positions are percentages of the working window so the whole day always fits the
+    screen. Overlapping blocks sit side by side in lanes. Anything that starts and ends
+    outside working hours is returned separately so it can be listed beside the grid.
+    """
+    start, end = to_min(plan.day_start), to_min(plan.day_end)
+    window = max(end - start, 1)
+
+    def pct(minutes):
+        return round(100 * (minutes - start) / window, 3)
+
+    blocks, markers, outside = [], [], []
+    for t in timeline_order(tasks):
+        s = to_min(t.start_time)
+        if t.duration_minutes is None:
+            if start <= s <= end:
+                markers.append({"task": t, "s": s, "top": pct(s)})
+            else:
+                outside.append({"task": t, "s": s, "e": None})
+            continue
+        e = s + t.duration_minutes
+        if e <= start or s >= end:
+            outside.append({"task": t, "s": s, "e": e, "end": to_time(e)})
+            continue
+        cs, ce = max(s, start), min(e, end)
+        blocks.append({
+            "task": t, "s": s, "e": e, "end": to_time(e),
+            "top": pct(cs), "height": round(100 * (ce - cs) / window, 3),
+            "minutes": ce - cs, "cs": cs, "ce": ce,
+        })
+
+    # Overlaps: group blocks that chain-overlap, then give each a lane within its group.
+    group, group_end = [], None
+    def close(group):
+        lanes = max(b["lane"] for b in group) + 1
+        for b in group:
+            b["lanes"] = lanes
+            b["left"] = round(100 * b["lane"] / lanes, 3)
+            b["width"] = round(100 / lanes, 3)
+    for b in sorted(blocks, key=lambda b: (b["cs"], -b["ce"])):
+        if group and b["cs"] >= group_end:
+            close(group)
+            group = []
+        lane_ends = {}
+        for o in group:
+            lane_ends[o["lane"]] = max(lane_ends.get(o["lane"], 0), o["ce"])
+        b["lane"] = next((i for i in range(len(group) + 1) if lane_ends.get(i, 0) <= b["cs"]), len(group))
+        group.append(b)
+        group_end = b["ce"] if group_end is None or len(group) == 1 else max(group_end, b["ce"])
+    if group:
+        close(group)
+
+    lines = []
+    m = math.ceil(start / 30) * 30
+    while m <= end:
+        lines.append({"top": pct(m), "time": to_time(m), "hour": m % 60 == 0})
+        m += 30
+
+    return {"blocks": blocks, "markers": markers, "outside": outside, "lines": lines,
+            "start": start, "end": end}

@@ -359,3 +359,54 @@ class LaterTests(TestCase):
         r = self.client.get(reverse("planner:day", args=[self.day]))
         self.assertContains(r, "On your radar")
         self.assertContains(r, "Clean garage")
+
+
+class CalendarTests(TestCase):
+    def setUp(self):
+        self.day = timezone.localdate() + timedelta(days=2)
+        self.plan = DayPlan.objects.create(date=self.day, day_start=time(8), day_end=time(18))
+        self.url = reverse("planner:calendar", args=[self.day])
+
+    def t(self, title, **kw):
+        return Task.objects.create(plan=self.plan, title=title, **kw)
+
+    def test_layout_positions_and_lanes(self):
+        from .scheduling import calendar_layout
+        a = self.t("A", start_time=time(9), duration_minutes=60)
+        b = self.t("B", start_time=time(9, 30), duration_minutes=60)
+        c = self.t("C", start_time=time(13), duration_minutes=60)
+        self.t("Gym", start_time=time(6), duration_minutes=60)
+        self.t("Up", start_time=time(7))
+        self.t("Lunch check", start_time=time(12))
+        cal = calendar_layout(self.plan, list(self.plan.tasks.all()))
+        by = {x["task"].title: x for x in cal["blocks"]}
+        self.assertEqual(set(by), {"A", "B", "C"})
+        self.assertEqual(by["A"]["top"], 10.0)          # 9am is 60 of 600 minutes in
+        self.assertEqual(by["A"]["height"], 10.0)
+        self.assertEqual((by["A"]["lanes"], by["B"]["lanes"]), (2, 2))
+        self.assertNotEqual(by["A"]["lane"], by["B"]["lane"])
+        self.assertEqual(by["C"]["lanes"], 1)
+        self.assertEqual([o["task"].title for o in cal["outside"]], ["Gym", "Up"])
+        self.assertEqual([m["task"].title for m in cal["markers"]], ["Lunch check"])
+
+    def test_page_shows_day_anytime_and_later(self):
+        self.t("Proposal", start_time=time(9), duration_minutes=90)
+        self.t("Read contract")
+        self.t("Write notes", duration_minutes=30)
+        LaterItem.objects.create(title="Renew licence")
+        r = self.client.get(self.url)
+        for text in ("Proposal", "Read contract", "Write notes", "Renew licence"):
+            self.assertContains(r, text)
+        self.assertEqual(self.client.get(reverse("planner:calendar_today")).status_code, 200)
+
+    def test_actions_return_to_calendar(self):
+        task = self.t("Proposal", start_time=time(9), duration_minutes=90)
+        r = self.client.post(reverse("planner:task_action", args=[task.pk, "toggle"]), {"next": self.url})
+        self.assertRedirects(r, self.url)
+        task.refresh_from_db()
+        self.assertTrue(task.done)
+        r = self.client.post(reverse("planner:add_tasks", args=[self.day]), {"lines": "Call Sam 15m", "next": self.url})
+        self.assertRedirects(r, self.url)
+        self.assertTrue(self.plan.tasks.filter(title="Call Sam").exists())
+        r = self.client.post(reverse("planner:task_action", args=[task.pk, "toggle"]), {"next": "https://evil.example/"})
+        self.assertRedirects(r, reverse("planner:day", args=[self.day]) + "#task-%d" % task.pk, fetch_redirect_response=False)

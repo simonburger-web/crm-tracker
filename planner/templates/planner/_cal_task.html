@@ -1,0 +1,10 @@
+{# A task without a slot on the calendar page. Needs `t`, `here`, `plan`; optional `meta`. #}
+<li class="cat-{{ t.category }}{% if t.done %} done{% endif %}">
+  <form method="post" action="{% url 'planner:task_action' t.pk 'toggle' %}" data-keep-scroll>{% csrf_token %}
+    <input type="hidden" name="next" value="{{ here }}">
+    <button class="checkbox sm" aria-label="Toggle done: {{ t.title }}" aria-pressed="{{ t.done|yesno:'true,false' }}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></button>
+  </form>
+  <a class="t" href="{% url 'planner:day' plan.date %}#task-{{ t.pk }}">{% if t.is_frog %}🐸 {% endif %}{{ t.title }}</a>
+  {% if t.priority == 1 %}<span class="pill time">Must</span>{% endif %}
+  {% if meta %}<span class="pill">{{ meta }}</span>{% endif %}
+</li>
