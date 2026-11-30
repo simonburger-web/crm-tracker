@@ -60,8 +60,9 @@ def _apply_routines(plan):
     return added
 
 
-def get_plan(day):
-    plan, created = DayPlan.objects.get_or_create(date=day)
+def get_plan(day, routines=True):
+    """The day's plan, created on first visit. `routines=False` creates it with routines off."""
+    plan, created = DayPlan.objects.get_or_create(date=day, defaults={"routines_off": not routines})
     if created:
         # Inherit working hours from your most recent plan.
         last = DayPlan.objects.exclude(pk=plan.pk).filter(date__lt=day).first()
@@ -509,32 +510,41 @@ def import_plan(request):
         return redirect("planner:import_plan")
 
     skip_routines = request.POST.get("skip_routines") == "on"
+    # Group by day so each day costs a handful of queries, not several per event: the
+    # production database is a slow round trip away and the request has to finish in time.
+    by_day = {}
+    for ev in sorted(events, key=lambda e: e["start"]):
+        by_day.setdefault(ev["start"].astimezone(PLANNER_TZ).date(), []).append(ev)
     added = skipped = 0
-    days = set()
     with transaction.atomic():
-        for ev in sorted(events, key=lambda e: e["start"]):
-            start = ev["start"].astimezone(PLANNER_TZ)
-            plan = get_plan(start.date())
-            if skip_routines and start.date() not in days and not plan.routines_off:
+        for day, day_events in by_day.items():
+            plan = get_plan(day, routines=not skip_routines)
+            if skip_routines and not plan.routines_off:
                 plan.routines_off = True
                 plan.save(update_fields=["routines_off"])
                 plan.tasks.filter(routine__isnull=False, done=False).delete()
-            days.add(start.date())
-            title = ev["title"][:200]
             # Re-importing the same file adds nothing twice: same title + same start = already there.
-            if plan.tasks.filter(title=title, start_time=start.time().replace(second=0, microsecond=0)).exists():
-                skipped += 1
-                continue
-            minutes = None
-            if ev["end"]:
-                minutes = round((ev["end"] - ev["start"]).total_seconds() / 60)
-                minutes = max(5, min(minutes, 600)) if minutes > 0 else None
-            Task.objects.create(
-                plan=plan, title=title, notes=ev["notes"],
-                start_time=start.time().replace(second=0, microsecond=0), duration_minutes=minutes,
-                category=_imported_category(title), priority=Priority.SHOULD, order=_next_order(plan),
-            )
-            added += 1
+            existing = set(plan.tasks.values_list("title", "start_time"))
+            order = _next_order(plan)
+            new_tasks = []
+            for ev in day_events:
+                title = ev["title"][:200]
+                start = ev["start"].astimezone(PLANNER_TZ).time().replace(second=0, microsecond=0)
+                if (title, start) in existing:
+                    skipped += 1
+                    continue
+                existing.add((title, start))
+                minutes = None
+                if ev["end"]:
+                    minutes = round((ev["end"] - ev["start"]).total_seconds() / 60)
+                    minutes = max(5, min(minutes, 600)) if minutes > 0 else None
+                new_tasks.append(Task(
+                    plan=plan, title=title, notes=ev["notes"], start_time=start, duration_minutes=minutes,
+                    category=_imported_category(title), priority=Priority.SHOULD, order=order + len(new_tasks),
+                ))
+            Task.objects.bulk_create(new_tasks)
+            added += len(new_tasks)
+    days = set(by_day)
     first, last = min(days), max(days)
     span = f"{first:%a %d %b}" if first == last else f"{first:%a %d %b} – {last:%a %d %b}"
     msg = f"Imported {added} event{'s' if added != 1 else ''} across {len(days)} day{'s' if len(days) != 1 else ''} ({span})."
