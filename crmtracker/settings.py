@@ -158,6 +158,12 @@ USE_TZ = True
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 # HTTPS-only cookies in production, plain cookies for local runserver.
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = IN_PRODUCTION
+# Send plain-http visits to https, and tell browsers to stick to https for this site.
+# HSTS is kept to 30 days and this host only (no subdomains, no preload list) so it's easy to undo.
+SECURE_SSL_REDIRECT = IN_PRODUCTION
+SECURE_HSTS_SECONDS = 30 * 24 * 3600 if IN_PRODUCTION else 0
+# Subdomain HSTS and the preload list only make sense on a domain you own, not *.up.railway.app.
+SILENCED_SYSTEM_CHECKS = ['security.W005', 'security.W021']
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'

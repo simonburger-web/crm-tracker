@@ -148,3 +148,36 @@ Squat 3×8, squat 4×5–6, trap-bar 3×5 and RDL 3×8 were already under 10 and
 - Server errors now print to Railway's logs (`LOGGING` in settings); before, DEBUG=False hid them completely.
 - Verified on the live site: "Imported 80 events across 10 days"; every day 1–14 Dec has its plan plus a gym
   block; 1 Dec 08:00 is "📞 LME calls (Loadmark)" with the full call list in its notes.
+
+---
+
+# Assumptions — 1 Dec haircut, Loadmark callbacks, and app fixes (2026-11-30)
+
+## Tomorrow's haircut (08:00–09:15, Tue 1 Dec)
+- Added "✂️ Haircut" 08:00–09:15. LME calls moved to 09:15–10:45 (15 min shorter; the 13:30 slot covers
+  anyone not reached). DaltronX follow-up → 10:45–11:00 and Book SpiderWebb pitch → 14:45–15:00 (both are one
+  message). Gym and everything else unchanged; no overlaps.
+
+## "Not calling anyone back for Loadmark"
+- Removed the 1 Dec follow-up line and the "Callbacks (in progress)" list (all leads already called).
+  Added the goal to the 1 Dec LME block: 15 conversations with LMEs not called before.
+- Kept retrying **no-answers**: they were never spoken to, so they still count as uncalled LMEs. The ten 13:30
+  blocks are now "🔁 LME no-answer retries / demo slot"; the 08:00 "📞 LME retries" blocks (9–14 Dec) stay.
+  Delete those if you meant no second attempts at all.
+- Hot-lead follow-ups (11 and 14 Dec) are now Bluerun only.
+- Contact names stay out of this file because the repo is public.
+
+## "Fix the DB issues"
+- The real problem: the app ran in Railway's US West (`sfo`) while Postgres and its volume are in EU West, so
+  every query crossed the Atlantic (~150 ms each). That's what made the import time out. Moved the app to EU
+  West, next to the database (also closer to South Africa). The database itself wasn't touched.
+- Checked every main page for queries that grow with the data (N+1): none found.
+
+## "Fix all the issues you can find"
+- `railway.toml` deleted: Railway stops reading it on 1 Dec, and the same start command and pre-deploy migrate
+  are already in the service settings. The `railway.ts` route wasn't used: it needs an npm package I wasn't
+  allowed to install, and it isn't required. Restart policy falls back to Railway's default (on failure).
+- HTTPS: production redirects http → https and sends HSTS for 30 days (this host only). The subdomain/preload
+  HSTS warnings are silenced on purpose (the domain is Railway's).
+- **No logins** left as is: `crm/reps.py` shows logins were replaced on purpose with a rep picker.
+- `Procfile` kept (harmless; Railway ignores it).
