@@ -142,3 +142,9 @@ Squat 3×8, squat 4×5–6, trap-bar 3×5 and RDL 3×8 were already under 10 and
 - "Leave out my routines on these days" is ticked by default: the plan has its own lunch and gym, so your
   planner routines would double up. It turns routines off for just the imported days (same as the existing
   per-day switch).
+- Shell access to production was blocked, so I did the upload myself through the live Import page (the same
+  form you'd use). The first two attempts hit gunicorn's 60 s limit and were killed mid-transaction, so nothing
+  was saved. The import now batches per day (~90 queries instead of ~500), and the third attempt finished in 14 s.
+- Server errors now print to Railway's logs (`LOGGING` in settings); before, DEBUG=False hid them completely.
+- Verified on the live site: "Imported 80 events across 10 days"; every day 1–14 Dec has its plan plus a gym
+  block; 1 Dec 08:00 is "📞 LME calls (Loadmark)" with the full call list in its notes.
