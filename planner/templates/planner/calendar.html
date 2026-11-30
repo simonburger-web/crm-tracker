@@ -19,6 +19,7 @@
     {% if frog %}<span class="cal-win">🐸 {{ frog.title }}</span>{% endif %}
     <span class="pill">Must-dos {{ must_done }}/{{ must_total }}</span>
     <span class="pill">Done {{ done }}/{{ total }}</span>
+    <a class="btn sm ghost" href="{% url 'planner:import_plan' %}">Import</a>
     <a class="btn sm" href="{% url 'planner:day' plan.date %}">Edit day →</a>
   </div>
 </div>
@@ -41,10 +42,14 @@
               <input type="hidden" name="next" value="{{ here }}">
               <button class="checkbox xs" aria-label="Toggle done: {{ b.task.title }}" aria-pressed="{{ b.task.done|yesno:'true,false' }}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></button>
             </form>
-            <a class="ev-body" href="{% url 'planner:day' plan.date %}#task-{{ b.task.pk }}" title="{{ b.task.title }} · {{ b.task.start_time|time:'g:i A' }}–{{ b.end|time:'g:i A' }}">
-              <span class="ev-t">{% if b.task.is_frog %}🐸 {% endif %}{% if b.task.priority == 1 %}<b class="must">!</b> {% endif %}{{ b.task.title }}</span>
-              <span class="ev-m">{{ b.task.start_time|time:"g:i" }}–{{ b.end|time:"g:i A" }}</span>
-            </a>
+            <div class="ev-main">
+              <a class="ev-body" href="{% url 'planner:day' plan.date %}#task-{{ b.task.pk }}" title="Edit {{ b.task.title }} · {{ b.task.start_time|time:'g:i A' }}–{{ b.end|time:'g:i A' }}">
+                <span class="ev-t">{% if b.task.is_frog %}🐸 {% endif %}{% if b.task.priority == 1 %}<b class="must">!</b> {% endif %}{{ b.task.title }}</span>
+                <span class="ev-m">{{ b.task.start_time|time:"g:i" }}–{{ b.end|time:"g:i A" }}</span>
+              </a>
+              {% if b.task.notes and b.minutes >= 45 %}<div class="ev-notes">{{ b.task.notes }}</div>{% endif %}
+            </div>
+            {% if b.task.notes %}<template class="ev-detail" data-title="{{ b.task.title }}" data-when="{{ b.task.start_time|time:'g:i' }}–{{ b.end|time:'g:i A' }}">{{ b.task.notes }}</template>{% endif %}
           </div>
         {% endfor %}
         {% for m in cal.markers %}
@@ -62,6 +67,13 @@
 
   {# ---------- today without a slot ---------- #}
   <section class="cal-panel cal-today" aria-label="Also today">
+    <div class="cal-focus" hidden>
+      <span class="eyebrow cal-focus-label">Now</span>
+      <h2 class="cal-focus-title"></h2>
+      <span class="muted cal-focus-when"></span>
+      <div class="cal-focus-notes"></div>
+    </div>
+
     <h2>Also today</h2>
 
     <form method="post" action="{% url 'planner:add_tasks' plan.date %}" class="cal-add" data-keep-scroll>{% csrf_token %}
@@ -163,8 +175,42 @@
         mk.classList.toggle("past", +mk.dataset.s <= now);
       });
     }
+    // "Now" card: the full notes (e.g. the call list) of the block you're in, or the next one.
+    // Click a block to show its notes there instead; it goes back to "now" on the next reload.
+    var focus = document.querySelector(".cal-focus"), pinned = null;
+    function show(ev, label) {
+      var d = ev && ev.querySelector(".ev-detail");
+      if (!d) { focus.hidden = true; return; }
+      focus.hidden = false;
+      focus.querySelector(".cal-focus-label").textContent = label;
+      focus.querySelector(".cal-focus-title").textContent = d.dataset.title;
+      focus.querySelector(".cal-focus-when").textContent = d.dataset.when;
+      focus.querySelector(".cal-focus-notes").textContent = d.content.textContent;
+      document.querySelectorAll(".ev.picked").forEach(function (e) { e.classList.remove("picked"); });
+      ev.classList.add("picked");
+    }
+    function autoFocus() {
+      if (pinned) return;
+      var evs = Array.prototype.filter.call(document.querySelectorAll(".ev"), function (e) { return e.querySelector(".ev-detail"); });
+      if (!evs.length) return show(null);
+      if (!("live" in grid.dataset)) return show(evs[0], "First up");
+      var now = nowMinutes();
+      var cur = evs.find(function (e) { return +e.dataset.s <= now && now < +e.dataset.e; });
+      if (cur) return show(cur, "Now");
+      var next = evs.find(function (e) { return +e.dataset.s > now; });
+      show(next || null, "Next");
+    }
+    document.querySelector(".cal-events").addEventListener("click", function (e) {
+      if (e.target.closest("a, button, form")) return;
+      var ev = e.target.closest(".ev");
+      if (!ev || !ev.querySelector(".ev-detail")) return;
+      pinned = ev;
+      show(ev, "Selected");
+    });
+
     tick();
-    setInterval(tick, 30 * 1000);
+    autoFocus();
+    setInterval(function () { tick(); autoFocus(); }, 30 * 1000);
 
     var loaded = Date.now(), REFRESH_MS = 5 * 60 * 1000;
     function busy() {

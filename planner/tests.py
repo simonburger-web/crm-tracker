@@ -410,3 +410,60 @@ class CalendarTests(TestCase):
         self.assertTrue(self.plan.tasks.filter(title="Call Sam").exists())
         r = self.client.post(reverse("planner:task_action", args=[task.pk, "toggle"]), {"next": "https://evil.example/"})
         self.assertRedirects(r, reverse("planner:day", args=[self.day]) + "#task-%d" % task.pk, fetch_redirect_response=False)
+
+
+SAMPLE_ICS = (
+    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-TIMEZONE:Africa/Johannesburg\r\n"
+    "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=Africa/Johannesburg:20261201T080000\r\n"
+    "DTEND;TZID=Africa/Johannesburg:20261201T094500\r\nSUMMARY:📞 Calls (Test)\r\n"
+    "DESCRIPTION:Call in order:\\n#1 Acme – 010 000 0000\\; ask for Sam\\, MD\r\n"
+    "END:VEVENT\r\n"
+    "BEGIN:VEVENT\r\nUID:b\r\nDTSTART:20261201T090000Z\r\nDTEND:20261201T103000Z\r\n"
+    "SUMMARY:🏋️ Gym\r\nEND:VEVENT\r\n"
+    "BEGIN:VEVENT\r\nUID:c\r\nDTSTART;VALUE=DATE:20261202\r\nSUMMARY:All day thing\r\nEND:VEVENT\r\n"
+    "END:VCALENDAR\r\n"
+).encode()
+
+
+class IcsTests(TestCase):
+    def test_parse_folding_escapes_and_timezones(self):
+        from zoneinfo import ZoneInfo
+        from .ics import parse_ics
+        tz = ZoneInfo("Africa/Johannesburg")
+        # Fold a line in the middle of the multi-byte en dash, as real exporters do.
+        data = SAMPLE_ICS.replace("Acme –".encode(), "Acme \xe2\x80".encode("latin-1") + b"\r\n \x93")
+        evs = parse_ics(data, tz)
+        self.assertEqual([e["title"] for e in evs], ["📞 Calls (Test)", "🏋️ Gym"])  # all-day skipped
+        self.assertEqual(evs[0]["notes"], "Call in order:\n#1 Acme – 010 000 0000; ask for Sam, MD")
+        self.assertEqual(evs[0]["start"].astimezone(tz).hour, 8)
+        self.assertEqual(evs[1]["start"].astimezone(tz).hour, 11)  # 09:00Z is 11:00 in Johannesburg
+
+    def test_import_view_creates_tasks_once(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        Routine.objects.create(title="Lunch", start_time=time(12), duration_minutes=60, weekdays="0123456")
+        url = reverse("planner:import_plan")
+        self.assertEqual(self.client.get(url).status_code, 200)
+        r = self.client.post(url, {"file": SimpleUploadedFile("p.ics", SAMPLE_ICS), "skip_routines": "on"})
+        self.assertRedirects(r, reverse("planner:calendar", args=[date(2026, 12, 1)]))
+        plan = DayPlan.objects.get(date=date(2026, 12, 1))
+        self.assertTrue(plan.routines_off)
+        self.assertFalse(plan.tasks.filter(routine__isnull=False).exists())
+        calls = plan.tasks.get(title="📞 Calls (Test)")
+        self.assertEqual((calls.start_time, calls.duration_minutes, calls.category), (time(8), 105, Category.MEETING))
+        self.assertIn("ask for Sam, MD", calls.notes)
+        gym = plan.tasks.get(title="🏋️ Gym")
+        self.assertEqual((gym.start_time, gym.duration_minutes, gym.category), (time(11), 90, Category.PERSONAL))
+        # Same file again: nothing new.
+        self.client.post(url, {"file": SimpleUploadedFile("p.ics", SAMPLE_ICS), "skip_routines": "on"})
+        self.assertEqual(plan.tasks.count(), 2)
+        # Notes show on the calendar page.
+        self.assertContains(self.client.get(reverse("planner:calendar", args=[plan.date])), "ask for Sam, MD")
+
+    def test_notes_editable(self):
+        plan = DayPlan.objects.create(date=date(2026, 1, 5))
+        t = Task.objects.create(plan=plan, title="Calls", duration_minutes=30)
+        self.client.post(reverse("planner:task_action", args=[t.pk, "edit"]), {
+            "title": "Calls", "priority": 2, "category": "meeting", "duration_minutes": 30,
+            "start_time": "", "notes": "line 1\nline 2"})
+        t.refresh_from_db()
+        self.assertEqual(t.notes, "line 1\nline 2")

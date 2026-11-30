@@ -26,6 +26,7 @@ urlpatterns = [
     path("routines/", views.routines, name="routines"),
     path("routines/<int:pk>/<str:action>/", views.routine_action, name="routine_action"),
     path("calendar/", views.calendar, name="calendar_today"),
+    path("import/", views.import_plan, name="import_plan"),
     path("later/", views.later, name="later"),
     path("later/<int:pk>/<str:action>/", views.later_action, name="later_action"),
     path("task/<int:pk>/<str:action>/", views.task_action, name="task_action"),

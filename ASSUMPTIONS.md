@@ -119,3 +119,26 @@ Squat 3×8, squat 4×5–6, trap-bar 3×5 and RDL 3×8 were already under 10 and
 ## Files
 - Source left untouched: `~/Documents/Altitude_Plan_1-14_Dec.ics`.
 - Final file: `~/Documents/Altitude_Plan_1-14_Dec_LME-Bluerun.ics` (also importable into Google Calendar).
+
+## Follow-up: the plan in this app's planner (same day)
+- "The text file I just downloaded" = `~/Documents/Altitude_Plan_1-14_Dec.txt`: the same 89 events and call
+  lists as the .ics, as plain text. I imported from the .ics version with the LME/Bluerun filter and gym
+  already applied (`~/Documents/Altitude_Plan_1-14_Dec_LME-Bluerun.ics`, 80 events), because it's the
+  structured copy and parses exactly; the text file was used to confirm the count (89).
+- Shell access to the live Railway container was blocked, and the database only accepts connections from inside
+  Railway. So the import is a feature: **Planner → Calendar → Import** (`/planner/import/`) takes an .ics
+  upload and creates tasks in the live database through the app.
+- The GitHub repo is **public**, so the call lists (names, phone numbers) are never committed. They only go
+  into the database via the upload. Tests use a made-up sample.
+- The app has **no login** anywhere (CRM included), so anyone with the URL can see the planner, call lists
+  included. Not changed here; flagged to you.
+- Tasks got a new `notes` field (migration `0004_task_notes`), editable on the Day page. The calendar shows
+  notes inside blocks of 45 min or more (scrollable) and the full notes of the current/next block in a
+  "Now" card; click any block to show its notes there.
+- Import rules: one task per timed event; duration = end − start; title + start time already on that day =
+  skipped (safe to re-import); all-day events skipped; type from the leading emoji (📞🔁🤝🎙 calls,
+  🍽🏋👨 personal, 🛠📋📝🎯📊⚖🗓 deep work, rest admin/word guess). Everything is "Should do"; pick your
+  must-dos yourself.
+- "Leave out my routines on these days" is ticked by default: the plan has its own lunch and gym, so your
+  planner routines would double up. It turns routines off for just the imported days (same as the existing
+  per-day switch).

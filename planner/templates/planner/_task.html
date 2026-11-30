@@ -13,6 +13,7 @@
         {% if t.start_time %}<span class="pill time">{{ t.start_time|time:"g:i A" }}</span>{% endif %}
         <span class="pill dot">{{ t.get_category_display }}</span>
         {% if t.routine_id %}<span class="pill">Routine</span>{% endif %}
+        {% if t.notes %}<span class="pill">Notes</span>{% endif %}
         {% if t.carried_count %}<span class="pill {% if t.carried_count >= 2 %}warn{% endif %}" title="Carried over {{ t.carried_count }}×">↻ {{ t.carried_count }}</span>{% endif %}
       </span>
     </summary>
@@ -30,6 +31,7 @@
         </label>
         <label>Minutes<input type="number" name="duration_minutes" value="{{ t.duration_minutes|default_if_none:'' }}" min="5" max="600" step="5" inputmode="numeric" placeholder="No set length"></label>
         <label>Start<input type="time" name="start_time" value="{% if t.start_time %}{{ t.start_time|time:'H:i' }}{% endif %}"></label>
+        <label class="span-all">Notes<textarea name="notes" rows="{% if t.notes %}6{% else %}2{% endif %}" placeholder="Details, call list, links…">{{ t.notes }}</textarea></label>
         <p class="hint span-all">Leave minutes empty if it has no set length. With a start time and no minutes it's a checkpoint, like “out of bed at 7”.</p>
         <button class="btn primary span-all">Save</button>
       </form>

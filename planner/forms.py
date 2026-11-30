@@ -9,8 +9,9 @@ WEEKDAYS = [(str(i), d) for i, d in enumerate("Mon Tue Wed Thu Fri Sat Sun".spli
 class TaskForm(forms.ModelForm):
     class Meta:
         model = Task
-        fields = ["title", "priority", "category", "duration_minutes", "start_time"]
+        fields = ["title", "priority", "category", "duration_minutes", "start_time", "notes"]
         widgets = {
+            "notes": forms.Textarea(attrs={"rows": 4}),
             "start_time": TIME_WIDGET,
             "duration_minutes": forms.NumberInput(attrs={"min": 5, "max": 600, "step": 5}),
         }

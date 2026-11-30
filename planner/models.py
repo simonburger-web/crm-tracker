@@ -81,6 +81,7 @@ class Task(models.Model):
     order = models.PositiveIntegerField(default=0)
     carried_count = models.PositiveSmallIntegerField(default=0)
     routine = models.ForeignKey(Routine, null=True, blank=True, on_delete=models.SET_NULL)
+    notes = models.TextField(blank=True, help_text="Details such as a call list; shown on the calendar")
 
     class Meta:
         ordering = ["priority", "order", "id"]

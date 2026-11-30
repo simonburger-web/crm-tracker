@@ -1,0 +1,21 @@
+{% extends "planner/base.html" %}
+{% block title %}Import · Planner{% endblock %}
+
+{% block content %}
+<section class="dayhead">
+  <div class="daytitle">
+    <span class="eyebrow">Daily planner</span>
+    <h1>Import a plan</h1>
+  </div>
+</section>
+
+<section class="card import-card" style="margin: 0 auto;">
+  <header class="card-head"><span class="step">⇪</span><div><h2>Upload an .ics file</h2>
+    <p class="sub">Every timed event becomes a task on its day, with its description kept as the task's notes (call lists and all). All-day events are skipped. Re-importing the same file won't add anything twice.</p></div></header>
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}
+    <input type="file" name="file" accept=".ics,text/calendar" required>
+    <label class="toggle"><input type="checkbox" name="skip_routines" checked> Leave out my routines on these days (the plan already has its own lunch, gym, etc.)</label>
+    <button class="btn primary">Import</button>
+  </form>
+</section>
+{% endblock %}

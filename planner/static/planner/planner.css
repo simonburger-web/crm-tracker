@@ -516,3 +516,26 @@ label small { font-weight: 400; }
 @media (hover: none) {
   .cal-list li .btn.xs { opacity: 1; }
 }
+
+/* notes on calendar blocks, and the "Now" card */
+.ev-main { flex: 1; min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; }
+.ev-notes {
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin-top: 3px; padding-right: 4px;
+  font-size: 12px; line-height: 1.35; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; cursor: pointer;
+}
+.ev:has(.ev-detail) { cursor: pointer; }
+.ev.picked { box-shadow: 0 0 0 2px var(--accent); z-index: 3; }
+.cal-focus {
+  border: 1px solid var(--accent-soft); background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 2px;
+}
+.cal-focus[hidden] { display: none; }
+.cal-focus h2 { font-size: 15px; }
+.cal-focus-when { font-size: 12px; }
+.cal-focus-notes {
+  margin-top: 6px; font-size: 13px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere;
+  max-height: 46vh; overflow-y: auto; scrollbar-width: thin;
+}
+.import-card { max-width: 640px; }
+.import-card input[type="file"] { padding: 10px; }
+.import-card .toggle { margin: 12px 0; }

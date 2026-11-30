@@ -16,6 +16,7 @@ from django.views.decorators.http import require_POST
 
 from .forms import PlanForm, ReviewForm, RoutineForm, TaskForm
 from .models import Category, DayPlan, LaterItem, Priority, Routine, Task
+from .ics import parse_ics
 from .parsing import parse_line
 from .scheduling import auto_schedule, calendar_layout, capacity, reorder, timeline, timeline_order, to_min
 
@@ -473,6 +474,74 @@ def later_action(request, pk, action):
             item.delete()
         messages.success(request, f"“{data['title']}” added to {plan.date:%a %d %b}.")
     return _later_back(request, "list")
+
+
+# ---------------------------------------------------------------- import
+
+def _imported_category(title):
+    """Type from the event's leading emoji, else the brain-dump word guess."""
+    lead = {"📞": Category.MEETING, "🔁": Category.MEETING, "🤝": Category.MEETING, "🎙": Category.MEETING,
+            "🍽": Category.PERSONAL, "🏋": Category.PERSONAL, "👨": Category.PERSONAL,
+            "🛠": Category.DEEP, "📋": Category.DEEP, "📝": Category.DEEP, "🎯": Category.DEEP,
+            "📊": Category.DEEP, "⚖": Category.DEEP, "🗓": Category.DEEP}
+    for mark, cat in lead.items():
+        if title.startswith(mark):
+            return cat
+    parsed = parse_line(title.replace("#", ""))
+    return parsed["category"] if parsed else Category.ADMIN
+
+
+@planner_view
+def import_plan(request):
+    """Upload an .ics and turn its timed events into tasks on each day's plan."""
+    if request.method != "POST":
+        return render(request, "planner/import.html", {"real_today": timezone.localdate()})
+    upload = request.FILES.get("file")
+    if not upload:
+        messages.error(request, "Choose an .ics file first.")
+        return redirect("planner:import_plan")
+    if upload.size > 2 * 1024 * 1024:
+        messages.error(request, "That file is over 2 MB – is it really a calendar file?")
+        return redirect("planner:import_plan")
+    events = parse_ics(upload.read(), PLANNER_TZ)
+    if not events:
+        messages.error(request, "No timed events found in that file.")
+        return redirect("planner:import_plan")
+
+    skip_routines = request.POST.get("skip_routines") == "on"
+    added = skipped = 0
+    days = set()
+    with transaction.atomic():
+        for ev in sorted(events, key=lambda e: e["start"]):
+            start = ev["start"].astimezone(PLANNER_TZ)
+            plan = get_plan(start.date())
+            if skip_routines and start.date() not in days and not plan.routines_off:
+                plan.routines_off = True
+                plan.save(update_fields=["routines_off"])
+                plan.tasks.filter(routine__isnull=False, done=False).delete()
+            days.add(start.date())
+            title = ev["title"][:200]
+            # Re-importing the same file adds nothing twice: same title + same start = already there.
+            if plan.tasks.filter(title=title, start_time=start.time().replace(second=0, microsecond=0)).exists():
+                skipped += 1
+                continue
+            minutes = None
+            if ev["end"]:
+                minutes = round((ev["end"] - ev["start"]).total_seconds() / 60)
+                minutes = max(5, min(minutes, 600)) if minutes > 0 else None
+            Task.objects.create(
+                plan=plan, title=title, notes=ev["notes"],
+                start_time=start.time().replace(second=0, microsecond=0), duration_minutes=minutes,
+                category=_imported_category(title), priority=Priority.SHOULD, order=_next_order(plan),
+            )
+            added += 1
+    first, last = min(days), max(days)
+    span = f"{first:%a %d %b}" if first == last else f"{first:%a %d %b} – {last:%a %d %b}"
+    msg = f"Imported {added} event{'s' if added != 1 else ''} across {len(days)} day{'s' if len(days) != 1 else ''} ({span})."
+    if skipped:
+        msg += f" Skipped {skipped} already on the plan."
+    messages.success(request, msg)
+    return redirect("planner:calendar", day=first)
 
 
 # ---------------------------------------------------------------- routines
