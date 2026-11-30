@@ -1,6 +1,7 @@
 /* CRM Tracker · Daily planner. Mobile-first, light/dark. */
 :root {
-  /* White, grey and blue only. Amber/red are kept just for warnings and delete. */
+  /* White first, then grey, then blue as the accent. Light only, even in dark mode.
+     Amber/red are kept just for warnings and delete. */
   --bg: #f3f5f8;
   --surface: #ffffff;
   --surface-2: #eef1f5;
@@ -20,29 +21,7 @@
   --c-personal: #64748b;
   --radius: 14px;
   --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 4px 16px rgba(16, 24, 40, .04);
-  color-scheme: light dark;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #12161d;
-    --surface: #1b212b;
-    --surface-2: #242b37;
-    --line: #313a48;
-    --text: #e8ecf2;
-    --muted: #97a1b1;
-    --accent: #6b9bff;
-    --accent-ink: #0b1430;
-    --accent-soft: #1f2d4d;
-    --good: #6b9bff;
-    --warn: #f0b36a;
-    --warn-soft: #36291a;
-    --danger: #ff8a6a;
-    --c-deep: #8fb3ff;
-    --c-admin: #7c8798;
-    --c-meeting: #5b8def;
-    --c-personal: #a3adbd;
-    --shadow: none;
-  }
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -539,3 +518,22 @@ label small { font-weight: 400; }
 .import-card { max-width: 640px; }
 .import-card input[type="file"] { padding: 10px; }
 .import-card .toggle { margin: 12px 0; }
+
+/* ---------- calendar: white first, grey second, blue as the accent ---------- */
+.cal-page { --bg: #ffffff; }
+.cal-page .topbar { background: rgba(255, 255, 255, .92); }
+.cal-day, .cal-panel { box-shadow: none; border-color: var(--line); }
+.cal-page .ev {
+  background: #ffffff; border: 1px solid var(--line); border-left: 3px solid var(--c);
+}
+.cal-page .ev.cat-meeting { --c: #3b82f6; }
+.cal-page .ev.cat-deep { --c: #94a3b8; }
+.cal-page .ev.cat-admin { --c: #cbd5e1; }
+.cal-page .ev.cat-personal { --c: #e2e8f0; background: #f8fafc; }
+.cal-page .ev-t .must { color: var(--accent); }
+.cal-page .ev.now { outline: 2px solid var(--accent); box-shadow: none; }
+.cal-page .ev.picked { box-shadow: 0 0 0 2px #94a3b8; }
+.cal-focus { background: #ffffff; border-color: var(--line); }
+.cal-focus .eyebrow { color: var(--accent); }
+.cal-page .cal-summary .pill { background: #f1f3f6; }
+.cal-page .chip.on { background: #ffffff; color: var(--text); border-color: var(--line); }
