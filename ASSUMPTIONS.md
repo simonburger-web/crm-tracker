@@ -69,3 +69,53 @@ Squat 3×8, squat 4×5–6, trap-bar 3×5 and RDL 3×8 were already under 10 and
 - Tests ran in a throwaway virtualenv without `psycopg2-binary` (it didn't build on Python 3.14 here); the
   tests use SQLite, so it isn't needed for them.
 - Nothing is committed; the changes are left in the working tree for you to review.
+
+---
+
+# Assumptions — Altitude 2-week plan into the calendar (2026-11-30)
+
+## Audit
+- Repo was clean on `main` at `2291be9`, already live on Railway. This task doesn't change app code;
+  only this file is committed.
+- Calendar setup: one iCloud account with Calendars on, so Apple Calendar is the target (iCloud).
+- First search found no `Altitude_Plan_1-14_Dec.ics` anywhere. On a second search (after you asked) it was in
+  `~/Documents` (added 14:43), with 89 events, Tue 1 – Mon 14 Dec (weekdays only), 08:00–18:00 Johannesburg.
+
+## Why it wasn't added to Calendar automatically
+- AppleScript to Calendar is blocked for this terminal: `Not authorised to send Apple events (-1743)`.
+- EventKit calendar access was requested and macOS answered "denied" straight away (no prompt shown).
+- I did not change any privacy settings. Instead I built the final file and opened it in Apple Calendar,
+  which shows its import dialog. Choosing **New Calendar** there creates "Altitude Plan" in iCloud.
+  A new calendar starts empty, so there are no duplicates; existing calendars and events aren't touched.
+- Because Calendar couldn't be read, the in-calendar count and the 1 Dec spot-check were done on the file,
+  not in Calendar.
+
+## "Only doing the calls for LMEs and Bluerun"
+- Dropped 19 call blocks: Haven Care (3), Burman (2), Lugnut (3), PestOps (3), and
+  "Distributor calls (stock & buying offer)" (8). The distributor calls sell a separate stock-review offer,
+  not LME or Bluerun, so they count as other calls.
+- Kept every LME and Bluerun block (LME calls, LME callbacks / demo slot, Bluerun – pools).
+- "LME retries + distributor calls" became "📞 LME retries" (08:00–09:45); its description now keeps only the
+  LME retry instruction.
+- "Hot-lead follow-ups (all industries)" became "(LME + Bluerun)", with "Only LME and Bluerun leads." added
+  above the original description.
+- Non-call work stays, including "Build distributor list (part 1)" and "Distributor list (part 2) + one-pager".
+  They aren't calls; delete them in Calendar if you've dropped the distributor idea entirely.
+- Freed slots (e.g. 09:45–11:00 and the PestOps 16:15 slot) are left empty.
+
+## Gym
+- 1.5 h, **11:00–12:30**, "🏋️ Gym", every plan day (10 days). That's the middle of the day and lines up with the
+  freed 11:00–12:00 distributor-call slot.
+- Lunch moves from 12:00–13:00 to 12:30–13:00 so nothing after 13:00 moves.
+- 1 Dec: "DaltronX follow-up" moves 11:00 → 09:45–10:15 and "Book SpiderWebb pitch" moves 11:30 → 10:15–10:45
+  (into the freed Haven Care slot). 2 Dec: "Bluerun waitlist page live" moves 11:00 → 09:45–10:45.
+- Result: 70 plan events + 10 gym = **80 events**, no overlaps, all within 08:00–18:00. The "should be 89" check
+  no longer applies.
+
+## Calendar colour
+- White: the file carries `X-APPLE-CALENDAR-COLOR:#FFFFFF`. If Calendar ignores it on import, set it by
+  right-clicking "Altitude Plan" → Get Info → Color → Custom → white.
+
+## Files
+- Source left untouched: `~/Documents/Altitude_Plan_1-14_Dec.ics`.
+- Final file: `~/Documents/Altitude_Plan_1-14_Dec_LME-Bluerun.ics` (also importable into Google Calendar).
