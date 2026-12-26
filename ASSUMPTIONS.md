@@ -181,3 +181,34 @@ Squat 3×8, squat 4×5–6, trap-bar 3×5 and RDL 3×8 were already under 10 and
   HSTS warnings are silenced on purpose (the domain is Railway's).
 - **No logins** left as is: `crm/reps.py` shows logins were replaced on purpose with a rep picker.
 - `Procfile` kept (harmless; Railway ignores it).
+
+---
+
+# Assumptions — planner login, January re-plan, Lifemaxxer room (2026-12-26)
+
+## Login
+- The planner (only) asks for a username and password; the CRM and gym are unchanged.
+- Username and password live in Railway variables `PLANNER_USERNAME` and `PLANNER_PASSWORD_HASH`. Only a
+  PBKDF2 hash of the password is stored; the plain password is in no file and not in this public repo.
+  To change it, set a new hash with `make_password(...)`.
+- A separate check, not a Django user, so the CRM's rep picker doesn't get a third "rep".
+- Sign-in lasts 60 days per browser. After 10 failed tries, sign-in pauses for 15 minutes (shared counter).
+- The sign-in code was built by a parallel session working on the Lifemaxxer link; I set the variables,
+  verified the hash, and released it.
+
+## January re-plan (nothing from 1–14 Dec was done)
+- The undone 1–14 Dec plan moved day for day to Mon 11 – Fri 22 Jan 2027 (10 working days); the December
+  copies were deleted. Sun 10 Jan (the day you said you'd start) is a short restart: reset the call sheet,
+  read the two weeks, rest free.
+- Dropped: the 1 Dec haircut. "Ask dad for 3 intros" and "Book SpiderWebb pitch" had already been removed from
+  1 Dec in the planner, so they weren't brought back.
+- New-year wording: DaltronX follow-up (no "December slowdown"), Bluerun pitch ("ready by February"),
+  hot-lead follow-ups (demo in the next two weeks), "Plan rest of December" → "Plan February (Gate 1 mid-Feb)".
+- Distributor-list blocks became the growth plan's January work: the 50-company DaltronX lookalike list and
+  new-year messages to warm contacts (distributor calls were already dropped).
+- Decision day (Loadmark keep/kill, pick the focus SaaS) is Thu 21 Jan.
+
+## Room for Lifemaxxer
+- Lifemaxxer tasks land on today's plan as untimed items ("Also today"), so they need free time, not slots.
+- Every working day keeps 75–225 min free inside 08:00–18:00 (usually 09:45–11:00; 19–22 Jan also
+  13:30–15:00). The afternoon retry blocks on 19–22 Jan were dropped because those mornings are LME retries.
