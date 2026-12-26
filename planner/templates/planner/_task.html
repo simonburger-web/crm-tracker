@@ -1,6 +1,6 @@
 {% load planner_extras %}
 <li class="task cat-{{ t.category }}{% if t.done %} done{% endif %}{% if t.is_frog %} frog{% endif %}" id="task-{{ t.pk }}">
-  <form method="post" action="{% url 'planner:task_action' t.pk 'toggle' %}" class="check" data-keep-scroll>{% csrf_token %}
+  <form method="post" action="{% url 'planner:task_action' t.pk 'toggle' %}" class="check" data-keep-scroll>{% csrf_token %}{% include 'planner/_tick.html' %}
     <button class="checkbox" aria-label="{% if t.done %}Mark not done{% else %}Mark done{% endif %}" aria-pressed="{{ t.done|yesno:'true,false' }}">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>
     </button>
@@ -13,6 +13,7 @@
         {% if t.start_time %}<span class="pill time">{{ t.start_time|time:"g:i A" }}</span>{% endif %}
         <span class="pill dot">{{ t.get_category_display }}</span>
         {% if t.routine_id %}<span class="pill">Routine</span>{% endif %}
+        {% if t.lifemaxxer_ref %}<span class="pill">Lifemaxxer</span>{% endif %}
         {% if t.notes %}<span class="pill">Notes</span>{% endif %}
         {% if t.carried_count %}<span class="pill {% if t.carried_count >= 2 %}warn{% endif %}" title="Carried over {{ t.carried_count }}×">↻ {{ t.carried_count }}</span>{% endif %}
       </span>
@@ -41,17 +42,19 @@
         </form>
         {% if not t.done %}
         <form method="post" action="{% url 'planner:task_action' t.pk 'defer' %}" data-keep-scroll>{% csrf_token %}
-          <button class="btn ghost sm">Move to next day →</button>
+          <button class="btn ghost sm">{% if t.lifemaxxer_ref %}Not today{% else %}Move to next day →{% endif %}</button>
         </form>
-        {% if not t.routine_id %}
+        {% if not t.routine_id and not t.lifemaxxer_ref %}
         <form method="post" action="{% url 'planner:task_action' t.pk 'later' %}" data-keep-scroll>{% csrf_token %}
           <button class="btn ghost sm">Park for later</button>
         </form>
         {% endif %}
         {% endif %}
+        {% if not t.lifemaxxer_ref %}
         <form method="post" action="{% url 'planner:task_action' t.pk 'delete' %}" data-keep-scroll onsubmit="return confirm('Delete this task?')">{% csrf_token %}
           <button class="btn ghost sm danger">Delete</button>
         </form>
+        {% endif %}
       </div>
     </div>
   </details>

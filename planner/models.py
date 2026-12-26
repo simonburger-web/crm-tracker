@@ -82,9 +82,14 @@ class Task(models.Model):
     carried_count = models.PositiveSmallIntegerField(default=0)
     routine = models.ForeignKey(Routine, null=True, blank=True, on_delete=models.SET_NULL)
     notes = models.TextField(blank=True, help_text="Details such as a call list; shown on the calendar")
+    # Set when the task comes from Lifemaxxer; see lifemaxxer.py.
+    lifemaxxer_ref = models.CharField(max_length=60, blank=True, default="", db_default="")
+    needs_value = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         ordering = ["priority", "order", "id"]
+        constraints = [models.UniqueConstraint(
+            fields=["plan", "lifemaxxer_ref"], condition=~models.Q(lifemaxxer_ref=""), name="lifemaxxer_once_per_day")]
 
     def __str__(self):
         return self.title
@@ -108,6 +113,16 @@ class Task(models.Model):
         if self.start_time is None:
             return None
         return self.start_time.hour * 60 + self.start_time.minute + (self.duration_minutes or 0)
+
+
+class LifemaxxerSkip(models.Model):
+    """A Lifemaxxer task taken off one day's plan. It comes back the next day if still open."""
+
+    date = models.DateField()
+    ref = models.CharField(max_length=60)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["date", "ref"], name="lifemaxxer_skip_once")]
 
 
 class LaterItem(models.Model):

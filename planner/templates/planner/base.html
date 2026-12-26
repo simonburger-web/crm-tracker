@@ -34,6 +34,7 @@
         {% for m in messages %}<div class="toast {{ m.tags }}">{{ m }}</div>{% endfor %}
       </div>
     {% endif %}
+    {% if sync_error %}<p class="hint warn" role="status">{{ sync_error }}</p>{% endif %}
     {% block content %}{% endblock %}
   </main>
 
@@ -77,6 +78,15 @@
       });
       window.addEventListener("pagehide", markSeen);
     })();
+
+    // Measured Lifemaxxer targets need a number before they can be ticked.
+    document.addEventListener("submit", function (e) {
+      var field = e.target.querySelector("input[data-ask]");
+      if (!field) return;
+      var answer = window.prompt(field.dataset.ask);
+      if (answer === null || !answer.trim()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      field.value = answer.trim();
+    }, true);
 
     // Keep your scroll position across form submits (every action is a normal POST).
     (function () {

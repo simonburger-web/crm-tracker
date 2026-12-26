@@ -196,6 +196,16 @@ CRM_EMAIL_ASYNC = os.environ.get('CRM_EMAIL_ASYNC', 'True') == 'True'
 CRM_EMAIL_DELAY_SECONDS = (4, 8)
 CRM_EMAIL_MAX_RECIPIENTS = 40
 
+# Lifemaxxer supplies the planner's life tasks (see planner/lifemaxxer.py).
+LIFEMAXXER_URL = os.environ.get('LIFEMAXXER_URL', '').rstrip('/')
+LIFEMAXXER_KEY = os.environ.get('LIFEMAXXER_KEY', '')
+# The planner is private and has its own username and password. Only the password's hash is stored:
+#   python manage.py shell -c "from django.contrib.auth.hashers import make_password as m; import getpass; print(m(getpass.getpass()))"
+# Always locked in production, even if these go missing.
+PLANNER_USERNAME = os.environ.get('PLANNER_USERNAME', '')
+PLANNER_PASSWORD_HASH = os.environ.get('PLANNER_PASSWORD_HASH', '')
+PLANNER_LOGIN = IN_PRODUCTION or bool(PLANNER_PASSWORD_HASH)
+
 # Print server errors (with traceback) to stdout so they show up in Railway's logs.
 # Without this, DEBUG=False sends them only to ADMINS by email, which isn't set up.
 LOGGING = {

@@ -203,7 +203,7 @@
                 <button type="button" class="grip" aria-label="Drag to move {{ r.task.title }}" title="Drag to reorder"><svg viewBox="0 0 10 16" aria-hidden="true"><circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/><circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/><circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></svg></button>
                 <div class="when">{{ r.task.start_time|time:"g:i A" }}</div>
                 <a href="#task-{{ r.task.pk }}" class="t">{{ r.task.title }}</a>
-                <form method="post" action="{% url 'planner:task_action' r.task.pk 'toggle' %}" data-keep-scroll>{% csrf_token %}
+                <form method="post" action="{% url 'planner:task_action' r.task.pk 'toggle' %}" data-keep-scroll>{% csrf_token %}{% include 'planner/_tick.html' with t=r.task %}
                   <button class="checkbox sm" aria-label="Toggle done" aria-pressed="{{ r.task.done|yesno:'true,false' }}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></button>
                 </form>
               </li>
@@ -219,7 +219,7 @@
                   {% if r.clash %}<span class="pill warn">Overlaps</span>{% endif %}
                   {% if r.outside %}<span class="pill warn">Outside hours</span>{% endif %}
                 </div>
-                <form method="post" action="{% url 'planner:task_action' r.task.pk 'toggle' %}" data-keep-scroll>{% csrf_token %}
+                <form method="post" action="{% url 'planner:task_action' r.task.pk 'toggle' %}" data-keep-scroll>{% csrf_token %}{% include 'planner/_tick.html' with t=r.task %}
                   <button class="checkbox sm" aria-label="Toggle done" aria-pressed="{{ r.task.done|yesno:'true,false' }}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></button>
                 </form>
               </li>
@@ -236,11 +236,12 @@
         <ul class="anytime">
           {% for t in anytime %}
             <li class="{% if t.done %}done{% endif %}">
-              <form method="post" action="{% url 'planner:task_action' t.pk 'toggle' %}" data-keep-scroll>{% csrf_token %}
+              <form method="post" action="{% url 'planner:task_action' t.pk 'toggle' %}" data-keep-scroll>{% csrf_token %}{% include 'planner/_tick.html' %}
                 <button class="checkbox sm" aria-label="Toggle done" aria-pressed="{{ t.done|yesno:'true,false' }}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></button>
               </form>
               <a href="#task-{{ t.pk }}" class="t">{% if t.is_frog %}🐸 {% endif %}{{ t.title }}</a>
-              {% if t.priority == 1 %}<span class="pill time">Must</span>{% endif %}
+              {% if t.lifemaxxer_ref %}<span class="pill">Lifemaxxer</span>{% endif %}
+  {% if t.priority == 1 %}<span class="pill time">Must</span>{% endif %}
             </li>
           {% endfor %}
         </ul>

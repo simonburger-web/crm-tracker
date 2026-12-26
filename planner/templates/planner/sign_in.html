@@ -1,0 +1,23 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sign in · Planner</title>
+  <link rel="stylesheet" href="{% static 'planner/planner.css' %}">
+</head>
+<body>
+  <main class="wrap" style="max-width: 400px; padding-top: 12vh">
+    <section class="card">
+      <h1>Planner</h1>
+      <form method="post" class="edit-grid">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <label class="span-all">Username<input name="username" value="{{ username }}" autocomplete="username" autocapitalize="none" required autofocus></label>
+        <label class="span-all">Password<input type="password" name="password" autocomplete="current-password" required></label>
+        {% if error %}<p class="hint warn span-all" role="alert">{{ error }}</p>{% endif %}
+        <button class="btn primary span-all">Sign in</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

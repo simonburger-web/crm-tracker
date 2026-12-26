@@ -1,0 +1,2 @@
+{# Hidden fields for a tick button. Lifemaxxer tasks say which state they want, so a double tap can't flip back. Needs `t`. #}
+{% if t.lifemaxxer_ref %}<input type="hidden" name="state" value="{{ t.done|yesno:'open,done' }}">{% if t.needs_value and not t.done %}<input type="hidden" name="value" data-ask="{{ t.title }}: what is the number now?">{% endif %}{% endif %}

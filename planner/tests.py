@@ -1,12 +1,18 @@
 from datetime import date, time, timedelta
+from unittest import mock
 
-from django.test import TestCase
+from django.contrib.auth.hashers import make_password
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from . import lifemaxxer
 from .models import Category, DayPlan, LaterItem, Priority, Routine, Task
 from .parsing import parse_line
 from .scheduling import auto_schedule, capacity
+from .urls import urlpatterns
+from .views import PLANNER_TZ
 
 
 class ParseTests(TestCase):
@@ -467,3 +473,132 @@ class IcsTests(TestCase):
             "start_time": "", "notes": "line 1\nline 2"})
         t.refresh_from_db()
         self.assertEqual(t.notes, "line 1\nline 2")
+
+
+class FakeLifemaxxer:
+    """Stands in for the other server: answers calls and remembers what it was told."""
+
+    def __init__(self):
+        self.items, self.calls, self.down = {}, [], False
+
+    def add(self, ref, title, **extra):
+        self.items[ref] = {"ref": ref, "title": title, "done": False, "detail": "3 of 4 this week", "aspect": "Body",
+                           "branch": "", "overdue": False, "due_today": False, "needs_value": False, **extra}
+
+    def __call__(self, path, body=None):
+        self.calls.append((path, body))
+        if self.down:
+            raise lifemaxxer.LifemaxxerError("Lifemaxxer can't be reached right now.")
+        if path == "done":
+            self.items[body["ref"]]["done"] = body["done"]
+        today = timezone.now().astimezone(PLANNER_TZ).date().isoformat()
+        return {"date": today, "items": [dict(i) for i in self.items.values()], "message": "Gym: 4 of 4 (+30 XP)"}
+
+
+@override_settings(LIFEMAXXER_URL="https://life.test", LIFEMAXXER_KEY="k")
+class LifemaxxerTests(TestCase):
+    def setUp(self):
+        self.life = FakeLifemaxxer()
+        patcher = mock.patch.object(lifemaxxer, "_call", self.life)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.today = timezone.now().astimezone(PLANNER_TZ).date()
+        self.calendar = reverse("planner:calendar_today")
+
+    def act(self, task, action, **data):
+        return self.client.post(reverse("planner:task_action", args=[task.pk, action]),
+                                {"next": self.calendar, **data}, follow=True)
+
+    def test_appears_once_on_both_pages_and_only_today(self):
+        self.life.add("habit:1:x:1", "Gym")
+        self.assertContains(self.client.get(self.calendar), "Gym")
+        self.assertContains(self.client.get(reverse("planner:day", args=[self.today])), "Lifemaxxer")
+        self.client.get(reverse("planner:day", args=[self.today + timedelta(days=1)]))
+        self.assertEqual(Task.objects.filter(title="Gym").count(), 1)
+
+    def test_tick_goes_out_and_double_tap_does_not_flip_back(self):
+        self.life.add("habit:1:x:1", "Gym")
+        self.assertContains(self.client.get(self.calendar), 'name="state" value="done"')
+        task = Task.objects.get()
+        self.assertContains(self.act(task, "toggle", state="done"), "+30 XP")
+        self.act(task, "toggle", state="done")
+        task.refresh_from_db()
+        self.assertTrue(task.done)
+        self.act(task, "toggle", state="open")
+        self.assertFalse(self.life.items["habit:1:x:1"]["done"])
+
+    def test_done_over_there_shows_ticked_and_gone_disappears(self):
+        self.life.add("oneoff:1", "A"), self.life.add("oneoff:2", "B")
+        self.client.get(self.calendar)
+        self.life.items["oneoff:1"]["done"] = True
+        del self.life.items["oneoff:2"]
+        self.client.get(self.calendar)
+        self.assertTrue(Task.objects.get().done)
+
+    def test_failed_tick_is_not_shown_as_done(self):
+        self.life.add("oneoff:1", "A")
+        self.client.get(self.calendar)
+        self.life.down = True
+        self.assertContains(self.act(Task.objects.get(), "toggle", state="done"), "Not saved.")
+        self.assertFalse(Task.objects.get().done)
+        self.assertContains(self.client.get(self.calendar), "may be out of date")
+
+    def test_own_edits_survive_and_not_today_sticks(self):
+        self.life.add("oneoff:1", "A")
+        self.client.get(self.calendar)
+        Task.objects.update(start_time=time(9), duration_minutes=30)
+        self.client.get(self.calendar)
+        self.assertEqual(Task.objects.get().start_time, time(9))
+        self.act(Task.objects.get(), "defer")
+        self.client.get(self.calendar)
+        self.assertFalse(Task.objects.exists())
+        self.assertFalse(any(path == "done" for path, _ in self.life.calls))
+
+    def test_unfinished_ones_are_not_carried_over(self):
+        old = DayPlan.objects.create(date=self.today - timedelta(days=1))
+        Task.objects.create(plan=old, title="Old", lifemaxxer_ref="oneoff:1")
+        self.assertNotContains(self.client.get(reverse("planner:day", args=[self.today])), "unfinished from")
+
+    def test_measured_target_asks_for_a_number(self):
+        self.life.add("measure:1", "Weight", needs_value=True)
+        self.assertContains(self.client.get(self.calendar), "data-ask")
+        self.act(Task.objects.get(), "toggle", state="done", value="82,5")
+        self.assertIn(("done", {"ref": "measure:1", "done": True, "value": "82,5"}), self.life.calls)
+
+
+@override_settings(PLANNER_LOGIN=True, PLANNER_USERNAME="sam", PLANNER_PASSWORD_HASH=make_password("right"))
+class SignInTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.url = reverse("planner:sign_in")
+        self.today = timezone.now().astimezone(PLANNER_TZ).date()
+
+    def sign_in(self, username="sam", password="right", **extra):
+        return self.client.post(self.url, {"username": username, "password": password, **extra})
+
+    def test_sign_in(self):
+        self.assertContains(self.sign_in(password="wrong"), "do not match")
+        self.assertContains(self.sign_in(username="other"), "do not match")
+        r = self.sign_in(username="Sam ", next="https://evil.test/")
+        self.assertEqual(r.url, reverse("planner:today"))
+        self.assertEqual(self.client.get(reverse("planner:calendar_today")).status_code, 200)
+
+    def test_too_many_attempts(self):
+        for _ in range(8):
+            self.sign_in(password="wrong")
+        self.assertContains(self.sign_in(), "Too many attempts")
+
+    @override_settings(PLANNER_PASSWORD_HASH="")
+    def test_stays_locked_without_a_password_set(self):
+        self.assertContains(self.sign_in(password=""), "do not match")
+
+    def test_the_whole_planner_is_locked(self):
+        task = Task.objects.create(plan=DayPlan.objects.create(date=self.today), title="Mine")
+        args = {"day": self.today, "pk": task.pk, "action": "delete"}
+        for p in urlpatterns:
+            if p.name in ("sign_in", "manifest"):
+                continue
+            url = reverse(f"planner:{p.name}", kwargs={k: args[k] for k in p.pattern.converters})
+            for method in (self.client.get, self.client.post):
+                self.assertIn(self.url, getattr(method(url), "url", ""), p.name)
+        self.assertTrue(Task.objects.exists())

@@ -38,7 +38,7 @@
           <div class="ev cat-{{ b.task.category }}{% if b.task.done %} done{% endif %}{% if b.minutes < 45 %} short{% endif %}{% if b.minutes < 20 %} tiny{% endif %}"
                data-s="{{ b.s }}" data-e="{{ b.e }}"
                style="top: {{ b.top|stringformat:'s' }}%; height: {{ b.height|stringformat:'s' }}%; left: {{ b.left|stringformat:'s' }}%; width: {{ b.width|stringformat:'s' }}%">
-            <form method="post" action="{% url 'planner:task_action' b.task.pk 'toggle' %}" data-keep-scroll>{% csrf_token %}
+            <form method="post" action="{% url 'planner:task_action' b.task.pk 'toggle' %}" data-keep-scroll>{% csrf_token %}{% include 'planner/_tick.html' with t=b.task %}
               <input type="hidden" name="next" value="{{ here }}">
               <button class="checkbox xs" aria-label="Toggle done: {{ b.task.title }}" aria-pressed="{{ b.task.done|yesno:'true,false' }}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></button>
             </form>

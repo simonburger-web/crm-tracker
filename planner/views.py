@@ -1,9 +1,13 @@
 import json
 from datetime import date as date_cls, timedelta
 from functools import wraps
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth.hashers import check_password
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Max
 from django.forms import modelform_factory
@@ -11,9 +15,11 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from . import lifemaxxer
 from .forms import PlanForm, ReviewForm, RoutineForm, TaskForm
 from .models import Category, DayPlan, LaterItem, Priority, Routine, Task
 from .ics import parse_ics
@@ -28,9 +34,56 @@ PLANNER_TZ = ZoneInfo("Africa/Johannesburg")
 def planner_view(view):
     @wraps(view)
     def wrapper(request, *args, **kwargs):
+        if settings.PLANNER_LOGIN and not request.session.get("planner_ok"):
+            here = request.get_full_path() if request.method == "GET" else reverse("planner:today")
+            return redirect(f"{reverse('planner:sign_in')}?{urlencode({'next': here})}")
         with timezone.override(PLANNER_TZ):
             return view(request, *args, **kwargs)
     return wrapper
+
+
+MAX_SIGN_IN_FAILURES = 8  # per server process, then a 15 minute wait
+
+
+def _credentials_match(username, password):
+    if not settings.PLANNER_USERNAME or not settings.PLANNER_PASSWORD_HASH:
+        return False
+    # Check the password even when the name is wrong, so timing doesn't reveal the name.
+    password_ok = check_password(password, settings.PLANNER_PASSWORD_HASH)
+    return constant_time_compare(username.strip().lower(), settings.PLANNER_USERNAME.lower()) and password_ok
+
+
+def sign_in(request):
+    """The planner is private, with its own username and password. The CRM itself is unchanged."""
+    nxt = request.POST.get("next") or request.GET.get("next") or ""
+    if not url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}):
+        nxt = reverse("planner:today")
+    error, username = "", request.POST.get("username", "")
+    if request.method == "POST":
+        failures = cache.get("planner:sign-in-failures", 0)
+        if failures >= MAX_SIGN_IN_FAILURES:
+            error = "Too many attempts. Wait 15 minutes and try again."
+        elif _credentials_match(username, request.POST.get("password", "")):
+            cache.delete("planner:sign-in-failures")
+            request.session.cycle_key()
+            request.session["planner_ok"] = True
+            request.session.set_expiry(60 * 24 * 3600)
+            return redirect(nxt)
+        else:
+            cache.set("planner:sign-in-failures", failures + 1, 15 * 60)
+            error = "That username and password do not match."
+    return render(request, "planner/sign_in.html", {"next": nxt, "error": error, "username": username})
+
+
+def _sync(plan):
+    """Pull Lifemaxxer's list into today's plan. Returns a message if that failed."""
+    if not lifemaxxer.configured() or plan.date != timezone.localdate():
+        return ""
+    try:
+        lifemaxxer.sync(plan)
+    except lifemaxxer.LifemaxxerError as e:
+        return f"{e} Its tasks may be out of date."
+    return ""
 
 
 # ---------------------------------------------------------------- helpers
@@ -123,6 +176,7 @@ def go(request):
 @planner_view
 def day_view(request, day):
     plan = get_plan(day)
+    sync_error = _sync(plan)
     tasks = list(plan.tasks.all())
     real_today = timezone.localdate()
     is_today = day == real_today
@@ -136,16 +190,18 @@ def day_view(request, day):
     frog = next((t for t in tasks if t.is_frog), None)
 
     prev_plan = (
-        DayPlan.objects.filter(date__lt=day, tasks__done=False, tasks__routine=None)
+        DayPlan.objects.filter(date__lt=day, tasks__done=False, tasks__routine=None,
+                               tasks__lifemaxxer_ref="")
         .distinct().first()
     )
-    carry_count = prev_plan.tasks.filter(done=False, routine=None).count() if prev_plan else 0
+    carry_count = prev_plan.tasks.filter(done=False, routine=None, lifemaxxer_ref="").count() if prev_plan else 0
 
     done = sum(t.done for t in tasks)
     evening = is_today and timezone.localtime().hour >= 17
     active_routines = list(Routine.objects.filter(active=True))
 
     return render(request, "planner/day.html", {
+        "sync_error": sync_error,
         "plan": plan,
         "tasks": tasks,
         "groups": groups,
@@ -193,9 +249,11 @@ def calendar(request, day=None):
     live = day is None
     day = day or real_today
     plan = get_plan(day)
+    sync_error = _sync(plan)
     tasks = list(plan.tasks.all())
     musts = [t for t in tasks if t.priority == Priority.MUST]
     return render(request, "planner/calendar.html", {
+        "sync_error": sync_error,
         "plan": plan,
         "cal": calendar_layout(plan, tasks),
         "live": live,
@@ -295,7 +353,7 @@ def carry_over(request, day):
     source = get_object_or_404(DayPlan, pk=request.POST.get("from"), date__lt=day)
     order = _next_order(plan)
     moved = 0
-    for i, t in enumerate(source.tasks.filter(done=False, routine=None)):
+    for i, t in enumerate(source.tasks.filter(done=False, routine=None, lifemaxxer_ref="")):
         t.plan, t.order, t.start_time = plan, order + i, None
         t.carried_count += 1
         if t.is_frog and plan.tasks.filter(is_frog=True).exists():
@@ -375,6 +433,9 @@ def task_action(request, pk, action):
     plan = task.plan
     anchor = f"task-{task.pk}"
 
+    if task.lifemaxxer_ref and action in ("toggle", "defer", "later", "delete"):
+        return _lifemaxxer_action(request, task, action)
+
     if action == "toggle":
         task.done = not task.done
         task.save(update_fields=["done"])
@@ -413,6 +474,25 @@ def task_action(request, pk, action):
     elif action == "delete":
         task.delete()
         anchor = "prioritise"
+    return _back(request, plan, anchor)
+
+
+def _lifemaxxer_action(request, task, action):
+    plan, anchor = task.plan, f"task-{task.pk}"
+    if action != "toggle":
+        lifemaxxer.skip_today(task)
+        messages.info(request, f"“{task.title}” is off this day. It returns tomorrow if it's still open in Lifemaxxer.")
+        return _back(request, plan, "prioritise")
+    if plan.date != timezone.localdate():
+        messages.error(request, "Lifemaxxer tasks can only be ticked on today's plan.")
+        return _back(request, plan, anchor)
+    done = request.POST["state"] == "done" if "state" in request.POST else not task.done
+    try:
+        said = lifemaxxer.set_done(task, done, request.POST.get("value", "").strip())
+        if said:
+            messages.success(request, said)
+    except lifemaxxer.LifemaxxerError as e:
+        messages.error(request, f"Not saved. {e}")
     return _back(request, plan, anchor)
 
 
