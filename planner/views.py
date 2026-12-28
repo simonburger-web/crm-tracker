@@ -13,6 +13,7 @@ from django.db.models import Max
 from django.forms import modelform_factory
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
@@ -160,6 +161,8 @@ def manifest(request):
         "name": "Planner", "short_name": "Planner",
         "start_url": reverse("planner:today"), "scope": reverse("planner:today"),
         "display": "standalone", "background_color": "#f3f5f8", "theme_color": "#f3f5f8",
+        "icons": [{"src": static(f"planner/icon-{n}.png"), "sizes": f"{n}x{n}", "type": "image/png"}
+                  for n in (192, 512)],
     }
     return JsonResponse(data, content_type="application/manifest+json")
 

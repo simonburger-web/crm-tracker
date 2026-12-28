@@ -1,6 +1,7 @@
 from datetime import date, time, timedelta
 from unittest import mock
 
+from django.contrib.staticfiles import finders
 from django.contrib.auth.hashers import make_password
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -257,6 +258,8 @@ class HomeScreenTests(TestCase):
     def test_manifest_starts_on_today(self):
         r = self.client.get(reverse("planner:manifest"))
         self.assertEqual(r.json()["start_url"], reverse("planner:today"))
+        for icon in r.json()["icons"]:
+            self.assertIsNotNone(finders.find(icon["src"].split("static/")[1]))
         with timezone.override(PLANNER_TZ):
             today = timezone.localdate()
         self.assertRedirects(self.client.get(r.json()["start_url"]),
