@@ -3,6 +3,7 @@ from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.contrib.staticfiles import finders
 from django.core import mail
 from django.core.management import call_command
 from django.test import TestCase, override_settings
@@ -21,6 +22,13 @@ class NormalizePhoneTests(TestCase):
         self.assertEqual(normalize_phone('+1 972-677-9560'), '9726779560')
         self.assertEqual(normalize_phone('(972) 677-9560'), '9726779560')
         self.assertEqual(normalize_phone(''), '')
+
+
+class FaviconTests(TestCase):
+    def test_default_icon_exists(self):
+        r = self.client.get('/favicon.ico')
+        self.assertEqual(r.status_code, 302)
+        self.assertIsNotNone(finders.find(r.url.split('static/')[1]))
 
 
 class CRMTestCase(TestCase):
