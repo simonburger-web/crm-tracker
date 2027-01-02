@@ -22,6 +22,7 @@ app_name = "planner"
 urlpatterns = [
     path("", views.today, name="today"),
     path("sign-in/", views.sign_in, name="sign_in"),
+    path("voice/", views.voice, name="voice"),
     path("go/", views.go, name="go"),
     path("manifest.webmanifest", views.manifest, name="manifest"),
     path("routines/", views.routines, name="routines"),

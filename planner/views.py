@@ -11,13 +11,14 @@ from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Max
 from django.forms import modelform_factory
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from . import lifemaxxer
@@ -26,6 +27,7 @@ from .models import Category, DayPlan, LaterItem, Priority, Routine, Task
 from .ics import parse_ics
 from .parsing import parse_line
 from .scheduling import auto_schedule, calendar_layout, capacity, reorder, timeline, timeline_order, to_min
+from .spoken import NotUnderstood, parse_spoken
 
 
 # Same clock as the gym: "today", "tomorrow" and the now-marker use local time, not the server's UTC.
@@ -320,6 +322,52 @@ def add_tasks(request, day):
     if parsed:
         messages.success(request, f"Added {len(parsed)} task{'s' if len(parsed) != 1 else ''}.")
     return _back(request, plan, "dump")
+
+
+def _say(text, status=200):
+    return HttpResponse(text, status=status, content_type="text/plain; charset=utf-8")
+
+
+@csrf_exempt  # no cookies involved: the phone proves itself with the key
+@require_POST
+def voice(request):
+    """One dictated event from the iPhone shortcut. Answers with a sentence for the phone to read out.
+
+    The key can only add: nothing already in the planner is ever sent back.
+    """
+    key = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not settings.PLANNER_VOICE_KEY or not constant_time_compare(key, settings.PLANNER_VOICE_KEY):
+        return _say("The planner didn't accept this phone's key. Nothing was added.", 403)
+    try:
+        body = json.loads(request.body)
+    except ValueError:
+        body = None
+    text = body.get("text") if isinstance(body, dict) else None
+    if not isinstance(text, str) or not text.strip():
+        return _say("I didn't hear anything. Nothing was added.", 400)
+    if len(text) > 500:
+        return _say("That was too long for one event. Nothing was added.", 400)
+
+    with timezone.override(PLANNER_TZ):
+        try:
+            event = parse_spoken(text, timezone.localtime())
+        except NotUnderstood as e:
+            return _say(str(e), 400)
+        day = event.pop("day")
+        with transaction.atomic():
+            plan = get_plan(day)
+            # The phone may send the same sentence twice if the signal drops.
+            same = plan.tasks.filter(title=event["title"], start_time=event["start_time"], done=False).exists()
+            if not same:
+                Task.objects.create(plan=plan, order=_next_order(plan), **event)
+        today = timezone.localdate()
+    when = {today: "today", today + timedelta(days=1): "tomorrow"}.get(day, f"{day:%A} {day.day} {day:%B}")
+    if day.year != today.year:
+        when += f" {day.year}"
+    start = event["start_time"]
+    at = f"at {start:%H:%M}" if start else "with no set time"
+    return _say(f"{'Already there' if same else 'Added'}: {event['title']}, {when} {at}, "
+                f"{event['duration_minutes']} minutes.")
 
 
 @planner_view

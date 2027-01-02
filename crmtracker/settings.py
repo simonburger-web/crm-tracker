@@ -205,6 +205,8 @@ LIFEMAXXER_KEY = os.environ.get('LIFEMAXXER_KEY', '')
 PLANNER_USERNAME = os.environ.get('PLANNER_USERNAME', '')
 PLANNER_PASSWORD_HASH = os.environ.get('PLANNER_PASSWORD_HASH', '')
 PLANNER_LOGIN = IN_PRODUCTION or bool(PLANNER_PASSWORD_HASH)
+# Lets the iPhone shortcut add events by voice (planner/spoken.py). Off unless set.
+PLANNER_VOICE_KEY = os.environ.get('PLANNER_VOICE_KEY', '')
 # The planner's morning email (see planner/digest.py). Off unless both of these are set.
 BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '')
 PLANNER_DIGEST_TO = os.environ.get('PLANNER_DIGEST_TO', '')

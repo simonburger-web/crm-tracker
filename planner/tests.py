@@ -12,6 +12,7 @@ from . import digest, lifemaxxer
 from .models import Category, DayPlan, DigestLog, LaterItem, Priority, Routine, Task
 from .parsing import parse_line
 from .scheduling import auto_schedule, capacity
+from .spoken import NotUnderstood, parse_spoken
 from .urls import urlpatterns
 from .views import PLANNER_TZ
 
@@ -599,7 +600,7 @@ class SignInTests(TestCase):
         task = Task.objects.create(plan=DayPlan.objects.create(date=self.today), title="Mine")
         args = {"day": self.today, "pk": task.pk, "action": "delete"}
         for p in urlpatterns:
-            if p.name in ("sign_in", "manifest"):
+            if p.name in ("sign_in", "manifest", "voice"):  # voice has its own key
                 continue
             url = reverse(f"planner:{p.name}", kwargs={k: args[k] for k in p.pattern.converters})
             for method in (self.client.get, self.client.post):
@@ -673,3 +674,75 @@ class DigestTests(TestCase):
     def test_off_without_a_key(self):
         self.add("Call owners")
         self.assertFalse(digest.send_if_due(self.at(7)))
+
+
+class SpokenTests(TestCase):
+    now = datetime(2027, 1, 6, 10, 20, tzinfo=PLANNER_TZ)  # a Wednesday
+
+    def check(self, text, title, day, start=None, minutes=30):
+        e = parse_spoken(text, self.now)
+        self.assertEqual((e["title"], e["day"], e["start_time"], e["duration_minutes"]),
+                         (title, day, start, minutes), text)
+
+    def test_sentences(self):
+        jan = lambda d: date(2027, 1, d)
+        self.check("Call Sarah tomorrow at 2pm for 15 minutes", "Call Sarah", jan(7), time(14), 15)
+        self.check("call Sarah tomorrow at 2:30 p.m. for an hour.", "Call Sarah", jan(7), time(14, 30), 60)
+        self.check("Tomorrow at 9 AM dentist", "Dentist", jan(7), time(9))
+        self.check("Remind me to phone dad tonight at 7", "Phone dad", jan(6), time(19))
+        self.check("Meeting with Thabo on Friday from 2 to 3:30 PM", "Meeting with Thabo", jan(8), time(14), 90)
+        self.check("Workshop Friday from 11 to 1 PM", "Workshop", jan(8), time(11), 120)
+        self.check("Haircut next Friday at half past ten", "Haircut", jan(15), time(10, 30))
+        self.check("Haircut Wednesday at 14:00", "Haircut", jan(13), time(14))
+        self.check("Dentist on the 15th at 3", "Dentist", jan(15), time(15))
+        self.check("Renew licence on the 2nd", "Renew licence", date(2027, 2, 2))
+        self.check("Pitch on 3rd of March at noon for an hour and a half", "Pitch", date(2027, 3, 3), time(12), 90)
+        self.check("Pitch January 5th 2028 at 8 a.m.", "Pitch", date(2028, 1, 5), time(8))
+        self.check("Gym tomorrow morning at 6 for 1 hour 30 minutes", "Gym", jan(7), time(6), 90)
+        self.check("Check the oven in 20 minutes", "Check the oven", jan(6), time(10, 40))
+        self.check("Follow up with Acme in two weeks", "Follow up with Acme", jan(20))
+        self.check("Add lunch with Sam to my calendar today at quarter to one", "Lunch with Sam", jan(6), time(12, 45))
+
+        self.check("Sales call Friday 10 to 11 AM", "Sales call", jan(8), time(10), 60)
+        self.check("Call Sarah at 14h30", "Call Sarah", jan(6), time(14, 30))
+        self.check("Call Sarah at 1400 tomorrow", "Call Sarah", jan(7), time(14))
+
+    def test_ordinary_words_are_left_alone(self):
+        today = self.now.date()
+        for title in ("Call 5 people", "Read the March report", "Plan today's route", "Buy a mattress"):
+            self.check(title, title, today)
+
+    def test_not_understood(self):
+        for text in ("tomorrow at 2pm", "Pitch on 31 February"):
+            with self.assertRaises(NotUnderstood):
+                parse_spoken(text, self.now)
+
+
+@override_settings(PLANNER_VOICE_KEY="secret", PLANNER_LOGIN=True)
+class VoiceTests(TestCase):
+    def say(self, text, key="secret"):
+        return self.client.post(reverse("planner:voice"), {"text": text}, content_type="application/json",
+                                headers={"Authorization": f"Bearer {key}"})
+
+    def test_adds_once_and_reads_it_back(self):
+        r = self.say("Call Sarah tomorrow at 2pm for 15 minutes")
+        self.assertEqual(r.content.decode(), "Added: Call Sarah, tomorrow at 14:00, 15 minutes.")
+        self.assertIn("Already there", self.say("Call Sarah tomorrow at 2pm for 15 minutes").content.decode())
+        task = Task.objects.get()
+        self.assertEqual(task.plan.date, timezone.now().astimezone(PLANNER_TZ).date() + timedelta(days=1))
+        self.assertEqual(task.category, Category.MEETING)
+
+    def test_needs_the_key(self):
+        self.assertEqual(self.say("Call Sarah", key="wrong").status_code, 403)
+        self.assertEqual(self.say("Call Sarah", key="").status_code, 403)
+        with override_settings(PLANNER_VOICE_KEY=""):
+            self.assertEqual(self.say("Call Sarah", key="").status_code, 403)
+        self.assertFalse(Task.objects.exists())
+
+    def test_bad_requests_add_nothing(self):
+        for text in ("", "tomorrow at 2pm", "x" * 501, 5):
+            self.assertEqual(self.say(text).status_code, 400)
+        r = self.client.post(reverse("planner:voice"), "[]", content_type="application/json",
+                             headers={"Authorization": "Bearer secret"})
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(Task.objects.exists())
