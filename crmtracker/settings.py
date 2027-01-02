@@ -205,6 +205,10 @@ LIFEMAXXER_KEY = os.environ.get('LIFEMAXXER_KEY', '')
 PLANNER_USERNAME = os.environ.get('PLANNER_USERNAME', '')
 PLANNER_PASSWORD_HASH = os.environ.get('PLANNER_PASSWORD_HASH', '')
 PLANNER_LOGIN = IN_PRODUCTION or bool(PLANNER_PASSWORD_HASH)
+# The planner's morning email (see planner/digest.py). Off unless both of these are set.
+BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '')
+PLANNER_DIGEST_TO = os.environ.get('PLANNER_DIGEST_TO', '')
+PLANNER_URL = f"https://{os.environ['RAILWAY_PUBLIC_DOMAIN']}" if os.environ.get('RAILWAY_PUBLIC_DOMAIN') else 'http://localhost:8000'
 
 # Print server errors (with traceback) to stdout so they show up in Railway's logs.
 # Without this, DEBUG=False sends them only to ADMINS by email, which isn't set up.

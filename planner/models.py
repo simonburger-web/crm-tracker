@@ -139,3 +139,13 @@ class LaterItem(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class DigestLog(models.Model):
+    """One row per day the morning email was tried, so it only goes out once. See digest.py."""
+
+    date = models.DateField(unique=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.date} {'sent' if self.sent_at else 'not sent'}"

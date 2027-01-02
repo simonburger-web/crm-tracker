@@ -1,4 +1,4 @@
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest import mock
 
 from django.contrib.staticfiles import finders
@@ -8,8 +8,8 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import lifemaxxer
-from .models import Category, DayPlan, LaterItem, Priority, Routine, Task
+from . import digest, lifemaxxer
+from .models import Category, DayPlan, DigestLog, LaterItem, Priority, Routine, Task
 from .parsing import parse_line
 from .scheduling import auto_schedule, capacity
 from .urls import urlpatterns
@@ -605,3 +605,71 @@ class SignInTests(TestCase):
             for method in (self.client.get, self.client.post):
                 self.assertIn(self.url, getattr(method(url), "url", ""), p.name)
         self.assertTrue(Task.objects.exists())
+
+
+@override_settings(BREVO_API_KEY="key", PLANNER_DIGEST_TO="me@example.com")
+class DigestTests(TestCase):
+    def setUp(self):
+        self.monday = date(2027, 1, 11)
+        self.plan = DayPlan.objects.create(date=self.monday)
+
+    def add(self, title, plan=None, **kwargs):
+        return Task.objects.create(plan=plan or self.plan, title=title, **kwargs)
+
+    def at(self, hour, minute=0):
+        return datetime.combine(self.monday, time(hour, minute), tzinfo=PLANNER_TZ)
+
+    def test_lists_work_but_not_routines_gym_or_lifemaxxer(self):
+        self.add("Call owners", start_time=time(8), duration_minutes=90, notes="Acme & Co – 011 000 0000")
+        self.add("Haircut", category=Category.PERSONAL)
+        self.add("Gym", category=Category.PERSONAL, start_time=time(11), duration_minutes=90)
+        self.add("Shower", routine=Routine.objects.create(title="Shower"))
+        self.add("Row", lifemaxxer_ref="x1")
+        self.add("Finished thing", done=True)
+        subject, text, html = digest.build(self.monday)
+        self.assertEqual(subject, "Mon 11 Jan: 2 things planned")
+        self.assertIn("08:00-09:30  Call owners\nAcme & Co – 011 000 0000", text)
+        self.assertIn("Acme &amp; Co", html)
+        self.assertIn("Haircut", text)
+        for hidden in ("Gym", "Shower", "Row", "Finished"):
+            self.assertNotIn(hidden, text)
+
+    def test_monday_shows_fridays_leftovers_but_not_old_ones(self):
+        self.add("Call owners")
+        self.add("Ancient", DayPlan.objects.create(date=date(2026, 12, 14)))
+        self.assertNotIn("Still open", digest.build(self.monday)[1])
+        friday = DayPlan.objects.create(date=date(2027, 1, 8))
+        self.add("Send quote", friday)
+        self.add("Sent already", friday, done=True)
+        text = digest.build(self.monday)[1]
+        self.assertIn("Still open from Friday:\n- Send quote", text)
+        self.assertNotIn("Sent already", text)
+
+    def test_blank_day_sends_nothing(self):
+        self.add("Gym", category=Category.PERSONAL)
+        with mock.patch.object(digest, "send") as send:
+            self.assertFalse(digest.send_if_due(self.at(7)))
+        send.assert_not_called()
+
+    def test_sent_once_and_only_in_the_morning(self):
+        self.add("Call owners")
+        with mock.patch.object(digest, "send") as send:
+            self.assertFalse(digest.send_if_due(self.at(6, 44)))
+            self.assertFalse(digest.send_if_due(self.at(9)))
+            self.assertTrue(digest.send_if_due(self.at(6, 45)))
+            self.assertFalse(digest.send_if_due(self.at(6, 46)))
+        send.assert_called_once()
+
+    def test_failure_is_retried(self):
+        self.add("Call owners")
+        with mock.patch.object(digest, "send", side_effect=digest.DigestError("no")):
+            with self.assertRaises(digest.DigestError):
+                digest.send_if_due(self.at(6, 45))
+        self.assertIsNone(DigestLog.objects.get().sent_at)
+        with mock.patch.object(digest, "send"):
+            self.assertTrue(digest.send_if_due(self.at(6, 50)))
+
+    @override_settings(BREVO_API_KEY="")
+    def test_off_without_a_key(self):
+        self.add("Call owners")
+        self.assertFalse(digest.send_if_due(self.at(7)))

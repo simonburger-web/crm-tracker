@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px 12px;background:#f3f5f8;font:15px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1a2230">
+<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #dde2ea;border-radius:14px;padding:24px">
+  <h1 style="margin:0 0 4px;font-size:20px">{{ day|date:"l j F" }}</h1>
+  {% if plan.intention %}<p style="margin:0;color:#667085">Today is a win if: {{ plan.intention }}</p>{% endif %}
+  {% for t in tasks %}
+  <div style="margin-top:16px;padding-left:12px;border-left:3px solid #2563eb">
+    <div style="font-size:13px;color:#667085">{% if t.start_time %}{{ t.start_time|time:"H:i" }}{% if t.ends %}–{{ t.ends|time:"H:i" }}{% endif %}{% else %}Any time{% endif %}</div>
+    <div style="font-weight:600">{{ t.title }}</div>
+    {% if t.notes %}<div style="margin-top:4px;font-size:14px;color:#475467">{{ t.notes|linebreaksbr }}</div>{% endif %}
+  </div>
+  {% endfor %}
+  {% if leftovers %}
+  <h2 style="margin:24px 0 4px;font-size:15px;color:#b45309">Still open from {{ previous.date|date:"l" }}</h2>
+  <ul style="margin:0;padding-left:20px">{% for t in leftovers %}<li>{{ t.title }}</li>{% endfor %}</ul>
+  {% endif %}
+  <p style="margin:24px 0 0"><a href="{{ url }}" style="display:inline-block;padding:10px 16px;background:#2563eb;color:#ffffff;border-radius:9px;text-decoration:none;font-weight:600">Open the planner</a></p>
+</div>
+</body>
+</html>

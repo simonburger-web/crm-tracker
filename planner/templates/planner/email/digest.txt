@@ -1,0 +1,11 @@
+{% autoescape off %}{{ day|date:"l j F" }}
+{% if plan.intention %}Today is a win if: {{ plan.intention }}
+{% endif %}
+{% for t in tasks %}{% if t.start_time %}{{ t.start_time|time:"H:i" }}{% if t.ends %}-{{ t.ends|time:"H:i" }}{% endif %}{% else %}Any time{% endif %}  {{ t.title }}
+{% if t.notes %}{{ t.notes }}
+{% endif %}
+{% endfor %}{% if leftovers %}Still open from {{ previous.date|date:"l" }}:
+{% for t in leftovers %}- {{ t.title }}
+{% endfor %}
+{% endif %}Open the planner: {{ url }}
+{% endautoescape %}
